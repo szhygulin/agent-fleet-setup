@@ -16,32 +16,43 @@
 #  - A cron backstop re-arms this watcher if the session find it unarmed,
 #    so a missed re-arm degrades to the cron period, not to silence.
 #
-# Usage: seat-fast-watch.sh [SEAT_SLUG]   (default: kimi-pm)
+#  - The watcher fires once for each new content of the pending file and the
+#    spool. It records a checksum of what it fired on in SLUG.fast-watch.seen,
+#    so a re-arm on the same content waits and does not loop.
+#
+# Usage: seat-fast-watch.sh SEAT_SLUG   (lower-case letters, digits and "-")
+# Exit codes: 0 fired or another watcher holds the lock, 64 usage, 69 no flock.
 set -u
-SLUG="${1:-kimi-pm}"
+SLUG="${1:-}"
+case $SLUG in ''|-*|*[!a-z0-9-]*) echo "usage: seat-fast-watch.sh SEAT_SLUG (a-z, 0-9, -)" >&2; exit 64 ;; esac
+command -v flock >/dev/null 2>&1 || { echo "seat-fast-watch: flock is not on PATH" >&2; exit 69; }
+umask 077
 DIR="${TG_WATCH_DIR:-$HOME/.cache/tg_watch}"
+mkdir -p "$DIR" || exit 1
 SPOOL="$DIR/$SLUG.spool"
 PENDING="$DIR/$SLUG.pending"
 LOCK="$DIR/$SLUG.fast-watch.lock"
+SEEN="$DIR/$SLUG.fast-watch.seen"
 
 exec 9>"$LOCK"
 flock -n 9 || exit 0   # another live watcher already guards this seat
 
-have_lines() {
-  # Non-header spool lines (the watcher writes HOOK/STATE/tg_watch headers).
-  grep -v -E '^(HOOK|STATE|tg_watch)' "$1" 2>/dev/null | grep -q .
+lines() {
+  # The pending file, then the non-header spool lines (the watcher writes HOOK/STATE/tg_watch headers).
+  cat "$PENDING" 2>/dev/null
+  grep -v -E '^(HOOK|STATE|tg_watch)' "$SPOOL" 2>/dev/null | grep .
 }
 
 while :; do
-  if [ -s "$PENDING" ]; then
-    echo "FAST-WAKE: pending non-empty ($(date -u +%H:%M:%SZ))"
-    cat "$PENDING"
-    exit 0
+  now=$(lines)
+  if [ -n "$now" ]; then
+    sum=$(printf '%s' "$now" | cksum)
+    if [ "$sum" != "$(cat "$SEEN" 2>/dev/null)" ]; then
+      printf '%s\n' "$sum" > "$SEEN"
+      echo "FAST-WAKE: new message lines ($(date -u +%H:%M:%SZ))"
+      printf '%s\n' "$now"
+      exit 0
+    fi
   fi
-  if [ -s "$SPOOL" ] && have_lines "$SPOOL"; then
-    echo "FAST-WAKE: spool has message lines ($(date -u +%H:%M:%SZ))"
-    grep -v -E '^(HOOK|STATE|tg_watch)' "$SPOOL" | grep .
-    exit 0
-  fi
-  sleep 5
+  sleep "${FAST_WATCH_SLEEP:-5}"
 done

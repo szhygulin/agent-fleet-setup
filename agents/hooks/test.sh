@@ -141,6 +141,11 @@ if [ -f "$C/AGENTS.md" ]; then
   ok '{"hooks": ' "$(cat "$U/.codex/hooks.json")" 'a hooks.json that is not JSON stays as it was'
   ok 0 "$(find "$U/.codex" -name 'hooks.json.tmp.*' | wc -l | tr -d ' ')" 'a failed merge leaves no temporary file'
 fi
+# The tests of agents/scripts/*-test.sh. A case that needs a missing tool prints SKIP and does not fail.
+for t in "$C"/agents/scripts/*-test.sh; do
+  ok 0 "$(bash "$t" > "$T/script.log" 2>&1; echo $?)" "${t#"$C"/}"
+  grep -E '^(SKIP|FAIL)' "$T/script.log"
+done
 [ "$fail" = 0 ] || cat "$T/log"
 
 printf '%s passed, %s failed\n' "$pass" "$fail"
