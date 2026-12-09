@@ -107,10 +107,16 @@ class FakeClient:
                 yield m
 
 
-def run_watch(steps, state):
+def run_watch(steps, state, wake=None, popen=None):
+    """Run watch() on fake polls. Without wake, the namespace has no "wake" attribute, as in an older caller.
+    popen(stdout so far, args, kwargs) stands in for subprocess.Popen."""
     c, out, err = FakeClient(steps), io.StringIO(), io.StringIO()
     a = types.SimpleNamespace(seat=SEAT, alias=[], orchestrator=False, owner=[])
-    with mock.patch.object(w, "POLL_S", 0), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+    if wake is not None:
+        a.wake = wake
+    fake = mock.Mock(side_effect=lambda *x, **k: popen(out.getvalue(), x, k) if popen else None)
+    with mock.patch.object(w, "POLL_S", 0), mock.patch.object(w.subprocess, "Popen", fake), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         rc = asyncio.run(w.watch(c, a, {1: 10}, state))
     return rc, out.getvalue().splitlines(), c.calls
 
@@ -154,6 +160,33 @@ class Plumbing(unittest.TestCase):
             rc, lines, calls = run_watch([e, e, [], e, e, [fake_msg(13, "For Alpha DEV: go")]], os.path.join(d, "s.state"))
         self.assertEqual((rc, calls), (0, 6))
         self.assertEqual(lines, ["HOOK LISTENING", "11-30 09:05 Owner (id 7): For Alpha DEV: go", "STATE 1:13"])
+
+    def test_wake_starts_after_the_lines_and_state_with_umask_077(self):
+        seen = []
+        with tempfile.TemporaryDirectory() as d:
+            run_watch([[], [fake_msg(13, "For Alpha DEV: go")]], os.path.join(d, "s.state"), wake="true",
+                      popen=lambda so_far, x, k: seen.append((so_far, x, k)))
+            run_watch([ConnectionError("boom")], os.path.join(d, "s.state"), wake="true", popen=lambda *x: seen.append("no message"))
+        self.assertEqual(len(seen), 1, "one wake, and only for an addressed message")
+        so_far, args, kw = seen[0]
+        self.assertEqual(args, (["bash", "-c", "true"],))
+        self.assertIn("11-30 09:05 Owner (id 7): For Alpha DEV: go\nSTATE 1:13\n", so_far, "the wake started before the output")
+        self.assertEqual(kw.get("umask"), 0o077)
+
+    def test_state_dir_and_file_are_private(self):
+        old = os.umask(0o022)
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                p = os.path.join(d, "tg_watch", "s.state")
+                w.save_state(p, {1: 2})
+                self.assertEqual(os.stat(os.path.dirname(p)).st_mode & 0o777, 0o700)
+                self.assertEqual(os.stat(p).st_mode & 0o777, 0o600)
+        finally:
+            os.umask(old)
+
+    def test_wake_value_is_never_a_chat_spec(self):
+        a = w.parse_args(["--env", "E", "--seat", "S", "--wake", "-1:2", "3:4"])
+        self.assertEqual((a.wake, a.chats), ("-1:2", ["3:4"]))
 
     def test_state_file_overrides_cli_and_is_atomic(self):
         with tempfile.TemporaryDirectory() as d:

@@ -26,7 +26,7 @@ name, authenticates a relay; " fwd" marks a forwarded message.
 STATE_FILE (default ~/.cache/tg_watch/<seat-slug>.state) holds "CHAT:OFFSET ..." and, once it
 exists, overrides the command-line offsets, which are only the first-run default.
 """
-import argparse, asyncio, os, re, sys, time
+import argparse, asyncio, os, re, subprocess, sys, time
 
 POLL_S, MAX_S, FETCH_S, LIMIT, MAX_FAILS = 20, 4 * 3600, 60, 200, 3
 BROADCAST = ["every seat", "all seats", "everyone", "every agent", "all agents"]
@@ -86,11 +86,21 @@ def load_state(path, offsets):
 
 
 def save_state(path, offsets):
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    # The state directory and file are for this user only (0700 and 0600), whatever the umask.
+    os.makedirs(os.path.dirname(path) or ".", mode=0o700, exist_ok=True)
     tmp = f"{path}.tmp{os.getpid()}"
-    with open(tmp, "w") as f:
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         f.write(" ".join(f"{k}:{v}" for k, v in offsets.items()) + "\n")
     os.replace(tmp, path)
+
+
+def start_wake(cmd):
+    """Start the --wake command, detached, with umask 077 so that the files it writes are for this user only."""
+    try:
+        subprocess.Popen(["bash", "-c", cmd], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True, umask=0o077)
+    except Exception as e:
+        print(f"tg_watch: wake failed: {e}", file=sys.stderr, flush=True)
 
 
 async def fetch(c, offsets, seat, aliases, orchestrator=False, owners=(), pm=None):
@@ -121,6 +131,7 @@ def parse_args(argv):
     ap.add_argument("--orchestrator", action="store_true")
     ap.add_argument("--owner", type=int, action="append", default=[])
     ap.add_argument("--state")
+    ap.add_argument("--wake", help="command to run when an addressed message arrives: the event-driven wake (start.sh's seat session resumes here, not on a timer)")
     ap.add_argument("chats", nargs="*", metavar="CHAT:OFFSET")
     # A negative chat id ("-123:45") looks like an option to argparse: take CHAT:OFFSET tokens out first.
     rest, specs, i = [], [], 0
@@ -129,7 +140,7 @@ def parse_args(argv):
         if t == "--":
             rest += argv[i:]
             break
-        if t in ("--env", "--seat", "--alias", "--owner", "--state"):  # its value is never a chat spec
+        if t in ("--env", "--seat", "--alias", "--owner", "--state", "--wake"):  # its value is never a chat spec
             # "--opt=value" so a dash-leading value is not read as an option (argparse differs by Python version)
             rest += [f"{t}={argv[i + 1]}"] if i + 1 < len(argv) else [t]
             i += 2
@@ -175,6 +186,10 @@ async def watch(c, a, offsets, state):
     for line in out:
         print(line)
     print("STATE " + " ".join(f"{k}:{v}" for k, v in offsets.items()), flush=True)
+    # The wake starts only after the lines and STATE are out, so the spool holds the message when the wake drains it.
+    wake = getattr(a, "wake", None)
+    if out and wake:
+        start_wake(wake)
     return code
 
 

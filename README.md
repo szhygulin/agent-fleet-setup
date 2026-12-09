@@ -50,14 +50,15 @@ To update, run `git pull --ff-only`. Then start each CLI again.
 ## Adapt the setup to a project
 
 1. Make the team record: one pinned issue with the title "Agent team setup" in a repo of your company. Write in it the seats, the hosts, the models, the routing order, the reviewer seat and the super orchestrator. Only the super orchestrator changes it.
-2. In each project, make the file `.claude/role-files`. Do not commit it, because the hook ignores a list that git tracks. Write one line for each project file that a role must read, as `<CODE> <absolute path>.md`:
+2. In each project, make the file `.claude/role-files`. Do not commit it, because the hook ignores a list that git tracks. Write one line for each project file that a role must read, as `<CODE> <absolute path>.md`. A `SUPER` seat also gets the `ORCH` lines. A `HANDOFF-<CODE> <absolute path>.md` line gives the handoff file of that seat. A project directory that is `$HOME`, `/` or a parent of `$HOME` is not a project, so the hook ignores its list:
 
    ```text
    ORCH /home/me/dev/project/docs/orchestrator-project.md
    REVIEWER /home/me/dev/project/docs/gate.md
+   HANDOFF-SUPER /home/me/dev/project/.handoff/super.md
    ```
 
-3. Make the project check file, and list it for `ORCH` in `.claude/role-files`. The checks in `agents/orchestrator-checks.md` use it. Write in it the read-only commands for the live system, the `INCIDENT:` conditions, the sweep and lost-ask tools, the project log, and the project line for each check.
+3. Make the project check file, and list it for `ORCH` in `.claude/role-files`. The `SUPER` seat runs the checks in `agents/orchestrator-checks.md` with it, and the `ORCH` line also gives the file to `SUPER`. Write in it the read-only commands for the live system, the `INCIDENT:` conditions, the sweep and lost-ask tools, the project log, and the project line for each check.
 4. Give a role to a session. In Claude Code, run `~/.claude-config/agents/scripts/session-title.sh <CODE>`. For a different CLI, start it as `AGENT_ROLE=<CODE> AGENT_ROLE_PID=$$ exec <cli>`.
 5. An orchestrator or super orchestrator seat also needs a seat file that root owns. Only the user makes it, from their own terminal:
 
@@ -65,7 +66,18 @@ To update, run `git pull --ff-only`. Then start each CLI again.
    sudo ~/.claude-config/agents/scripts/orchestrator-seat.sh grant <session id> <session name>
    ```
 
-At each session start, `.claude/hooks/role-files.sh` shows the full text of `agents/README.md`, the role file and the project files for the role, so that a compaction cannot remove them.
+## Role files after a compaction
+
+At each session start, resume and compaction, `agents/hooks/role-files.sh` shows the full text of `agents/README.md`, the files of the role, the project files for the role and the handoff file of the seat. It reads the role in the same way as the seat guard (`agents/hooks/seat-role.sh`). Its last line tells the seat to re-arm each wake path of the handoff file. Only a seat role (`ORCH`, `SUPER`, `ISO`, `REVIEWER`) gets the print. A task role and a session with no role get nothing. Each CLI has an adapter:
+
+| CLI | Adapter | When |
+|---|---|---|
+| Claude Code | `.claude/hooks/role-files.sh` | SessionStart: startup, resume, clear, compact. The text comes in parts under the 10,000-character cap. |
+| Codex | `agents/hooks/codex-roles.sh` | SessionStart: startup, resume, clear, compact. |
+| Kimi Code | `agents/hooks/kimi-roles.sh` | SessionStart: startup, resume. After a compaction, at the next user prompt (`UNENFORCED kimi: compaction`). |
+| Kilo | `agents/hooks/kilo-roles.sh` (plugin `kilo-roles-plugin.js`) | In the system prompt of each model request of a seat. The re-arm line comes only in the first request after a start or a compaction. |
+
+The handoff file of a seat is the file of its `HANDOFF-<CODE>` line, or else `handoff/<CODE>.md` in the setup checkout (git ignores that directory). It must be a regular `.md` file (not a symlink) that git does not track, in the project or in that directory. If it is missing, the print shows one warning line. If it is larger than 16 KiB, the print shows only its end, so write the newest state at the end.
 
 ## The seat guard
 
@@ -79,7 +91,7 @@ A task agent is free. A subagent is free, but in Kimi the hook cannot tell a sub
 
 ## Other hooks
 
-- `.claude/hooks/gate.sh` stops actions that you cannot undo: a force push, an `--admin` merge, an on-chain broadcast, a privileged repo setting, a visibility change, and a session that gives itself the `ORCH` or `SUPER` role with no seat file. An `--admin` merge needs `~/.claude/admin-merge-ok`, and a broadcast needs `~/.claude/onchain-broadcast-ok`. Only the user makes these files. Each file is valid for 24 hours.
+- `.claude/hooks/gate.sh` stops actions that you cannot undo: a force push, an on-chain broadcast, a privileged repo setting, a visibility change, and a session that gives itself the `ORCH` or `SUPER` role with no seat file. A broadcast needs `~/.claude/onchain-broadcast-ok`. Only the user makes this file. It is valid for 24 hours.
 - `.claude/hooks/session-start.sh` restores the session's roles, stops orphan processes and shows deploy drift. It also runs `git fetch` in the checkout. **It deletes old session data:** each `~/.claude/projects/<dir>` that is 7 days old or older and whose recorded working directory no longer exists, with its `session-env` and `file-history` entries. Remove that block from the script if you want to keep those transcripts.
 
 ## Local files
@@ -106,10 +118,11 @@ bash .claude/hooks/test.sh && bash .claude/hooks/test.sh --selftest
 bash agents/hooks/test.sh && bash agents/hooks/test.sh --selftest
 python3 -I agents/scripts/tg_watch_test.py && python3 -I agents/scripts/tg_watch_test.py --selftest
 bash agents/scripts/seat-fast-watch-test.sh
+bash agents/scripts/wake-seat-test.sh
 python3 -I agents/scripts/rule-parity.py --selftest && python3 -I agents/scripts/rule-parity.py
 ```
 
-Each `--selftest` makes sure that its suite can fail. `rule-parity.py` compares `agents/rules-ledger.tsv` with the rule files. The ledger rows in this repo are examples.
+Each `--selftest` makes sure that its suite can fail. `rule-parity.py` makes sure that the **Standing grants** section is the same in `CLAUDE.md` and `AGENTS.md`. If you keep a ledger of your user's rules at `agents/rules-ledger.tsv`, it also finds each ledger phrase in its file.
 
 ## Contribute
 
