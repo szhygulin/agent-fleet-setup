@@ -20,16 +20,23 @@
 #      `<CODE> <absolute path>.md` in <project>/.claude/role-files, which git
 #      must not track. Each is printed only as a regular .md file (not a symlink)
 #      of 64 KiB or less whose physical path lies under agents/ or the project.
-#   3. The handoff file of the seat: the path of a `HANDOFF-<CODE> <absolute path>`
+#   3. The handoff file of the seat: the path of a `HANDOFF-<CODE> <absolute path>.md`
 #      line in the same list, or else <config dir>/handoff/<CODE>.md (git ignores
-#      that directory). It must be a regular file that git does not track, under
-#      the project or <config dir>/handoff/. Over HANDOFF_MAX bytes, only its
-#      newest part (its end) is printed. A missing handoff gives one warning line.
+#      that directory). It must be a regular .md file (not a symlink) that git
+#      does not track, under the project or <config dir>/handoff/. Over
+#      HANDOFF_MAX bytes, only its newest part (its end) is printed. A missing
+#      handoff gives one warning line.
 #   4. A last line: re-arm each wake path of the handoff before other work.
-# A session with no role code gets no output. Fail-open: always exits 0.
+#      ROLE_FILES_REARM=0 omits it (Kilo prints the files at each request, but
+#      the seat must re-arm only after a start or a compaction).
+# Only a seat role code (ORCH, SUPER, ISO, REVIEWER, each with an optional
+# number) gets output. A task role (QA, DEV) and a session with no role get
+# nothing. A project dir that is $HOME, "/" or a parent of $HOME is not a
+# project: a session there gets only the role files and the default handoff file.
+# Fail-open: always exits 0.
 #
 # Env: ROLE_AGENTS_DIR (default: the agents/ directory that holds this script),
-# AGENT_BUS_DIR (the role map), HANDOFF_MAX (default 16384).
+# AGENT_BUS_DIR (the role map), HANDOFF_MAX (default 16384), ROLE_FILES_REARM.
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P) || exit 0
 AD=${ROLE_AGENTS_DIR:-${HERE%/*}}
@@ -37,13 +44,22 @@ CA=$(cd "$AD" 2>/dev/null && pwd -P) || exit 0
 CD=${CA%/*}                                  # the config dir (the checkout)
 PROJ=${2:-}
 PD=""; [ -n "$PROJ" ] && PD=$(cd "$PROJ" 2>/dev/null && pwd -P)
+# $HOME, "/" or a parent of $HOME would let a list name any file of the user.
+HP=$(cd "${HOME:-/}" 2>/dev/null && pwd -P)
+case "$PD" in /) PD="" ;; esac
+[ -n "$PD" ] && case "${HP:-/}/" in "$PD"/*) PD="" ;; esac
+[ -n "$PD" ] || PROJ=""
 HMAX=${HANDOFF_MAX:-16384}
 case "$HMAX" in ''|*[!0-9]*) HMAX=16384 ;; esac
 
 . "$HERE/seat-role.sh" 2>/dev/null || exit 0
 seat_role "${1:-}"
 [ -n "$role" ] || exit 0
-codes=$(printf '%s' "$role" | tr 'a-z+' 'A-Z ')
+codes=""
+for code in $(printf '%s' "$role" | tr 'a-z+' 'A-Z '); do   # deliberate word-split
+  case "$code" in ORCH|ORCH[0-9]*|SUPER|SUPER[0-9]*|ISO|ISO[0-9]*|REVIEWER|REVIEWER[0-9]*) codes="$codes $code" ;; esac
+done
+[ -n "$codes" ] || exit 0
 
 # The project's list, only when it exists and git does not track it: a repo
 # cannot ship role instructions.
@@ -111,11 +127,11 @@ handoff() { # one handoff file for each code that has one
       continue
     fi
     r=/nonexistent
-    case "$h" in /*) r=$(phys "$h") ;; esac
-    case "$r" in "$CD"/handoff/*|"${PD:-/nonexistent}"/*) ;; *) r=/nonexistent ;; esac
+    case "$h" in /*.md) r=$(phys "$h") ;; esac
+    case "$r" in "$CD"/handoff/*.md|"${PD:-/nonexistent}"/*.md) ;; *) r=/nonexistent ;; esac
     if [ "$r" = /nonexistent ] || [ ! -f "$r" ] || [ -L "$h" ] || [ -L "$r" ] \
        || git -C "${r%/*}" ls-files --error-unmatch "${r##*/}" >/dev/null 2>&1; then
-      printf 'role-files: WARNING the handoff file %s of %s is a symlink, tracked by git, or outside this project and %s/handoff, so it was refused; tell the user.\n' "$h" "$code" "$CD"
+      printf 'role-files: WARNING the handoff file %s of %s is not a .md file, a symlink, tracked by git, or outside this project and %s/handoff, so it was refused; tell the user.\n' "$h" "$code" "$CD"
       continue
     fi
     n=$(wc -c < "$r" | tr -d ' ')
@@ -132,5 +148,5 @@ handoff() { # one handoff file for each code that has one
 printf 'role-files: this session holds the role %s. Below are the shared contract, the files of the role, the files of this project for the role, and the handoff file of the seat, current as of now. Read all of them.\n' "$role"
 roles
 handoff
-printf 'role-files: before other work, re-arm each wake path (cron, watcher, monitor) that the handoff file lists, as it says.\n'
+[ "${ROLE_FILES_REARM:-1}" = 0 ] || printf 'role-files: before other work, re-arm each wake path (cron, watcher, monitor) that the handoff file lists, as it says.\n'
 exit 0
