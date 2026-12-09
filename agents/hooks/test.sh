@@ -121,6 +121,26 @@ if [ -f "$C/AGENTS.md" ]; then
   jq 'del(.hooks.PreToolUse)' "$U/.codex/hooks.json" > "$T/hj" && cp "$T/hj" "$U/.codex/hooks.json"
   ok 1 "$(i4 --check)" 'the check is red when the guard is not registered'
 fi
+# A hooks.json that links to the user's own file stays a link, and the merge goes into that file.
+# A hooks.json that is not JSON is kept, with no temporary file left. A config.toml that an old
+# install linked into the checkout becomes a copy.
+if [ -f "$C/AGENTS.md" ]; then
+  U="$T/h5"; mkdir -p "$U/.codex" "$U/dots"
+  printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"bash /bin/true mine.sh"}]}]}}\n' > "$U/dots/hooks.json"
+  ln -s ../dots/hooks.json "$U/.codex/hooks.json"; ln -s "$C/codex/config.toml" "$U/.codex/config.toml"
+  i5() { HOME="$U" PATH="$T/bin:/usr/bin:/bin" bash "$C/install.sh" "$@" > "$T/log" 2>&1; echo $?; }
+  ok 1 "$(i5 --check)" 'the check is red while config.toml links into the checkout'
+  ok 0 "$(i5)" 'install over a linked hooks.json exits 0'
+  ok 1 "$([ -L "$U/.codex/hooks.json" ] && echo 1)" "the link to the user's own hooks.json stays"
+  ok 1 "$(jq '[.hooks.SessionStart[]?.hooks[].command] | map(select(test("mine.sh"))) | length' "$U/dots/hooks.json" 2>/dev/null)" "the user's own hooks.json keeps its hook"
+  ok 1 "$(jq '[.hooks.PreToolUse[]?.hooks[].command] | map(select(test("codex.sh"))) | length' "$U/dots/hooks.json" 2>/dev/null)" "the guard is merged into the user's own hooks.json"
+  ok 1 "$([ ! -L "$U/.codex/config.toml" ] && cmp -s "$C/codex/config.toml" "$U/.codex/config.toml" && echo 1)" 'a config.toml link into the checkout becomes a copy'
+  ok 0 "$(i5 --check)" 'the check is green after that install'
+  U="$T/h6"; mkdir -p "$U/.codex"; printf '{"hooks": ' > "$U/.codex/hooks.json"
+  HOME="$U" PATH="$T/bin:/usr/bin:/bin" bash "$C/install.sh" > "$T/log" 2>&1
+  ok '{"hooks": ' "$(cat "$U/.codex/hooks.json")" 'a hooks.json that is not JSON stays as it was'
+  ok 0 "$(find "$U/.codex" -name 'hooks.json.tmp.*' | wc -l | tr -d ' ')" 'a failed merge leaves no temporary file'
+fi
 [ "$fail" = 0 ] || cat "$T/log"
 
 printf '%s passed, %s failed\n' "$pass" "$fail"

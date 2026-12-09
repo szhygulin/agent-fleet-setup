@@ -126,6 +126,15 @@ class Plumbing(unittest.TestCase):
                                "11-30 09:05 Owner (id 7): Alpha DEV: please do X"])
         self.assertEqual(new, {1: 15})
 
+    def test_fetch_pm_alias(self):
+        # The old keyword pm= of fetch stays an alias of orchestrator= for one release.
+        msgs = [fake_msg(31, "every orchestrator: report")]
+        self.assertEqual(len(asyncio.run(w.fetch(FakeClient([msgs]), {1: 30}, SEAT, [], pm=True))[0]), 1)
+        self.assertEqual(asyncio.run(w.fetch(FakeClient([msgs]), {1: 30}, SEAT, [], pm=False))[0], [])
+
+    def test_fetch_has_a_docstring(self):
+        self.assertTrue(w.fetch.__doc__)
+
     def test_owner_message_wakes_unless_it_starts_with_a_label(self):
         msgs = [fake_msg(21, "ship it", sender_id=42), fake_msg(22, "ship it", sender_id=43),
                 fake_msg(23, "[ORCH, session x] ship it", sender_id=42)]

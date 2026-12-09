@@ -15,14 +15,15 @@
 #   the shell refusal for a Monitor call. The matcher (Agent|Task|Bash) does not
 #   name Monitor, and only tool_name Bash reaches the shell branch, so that
 #   payload said Bash with the Monitor input (timeout_ms, persistent; the Bash
-#   tool has neither). ASSUMED: either shape is a Monitor call.
+#   tool has neither). ASSUMED: either shape is a Monitor call. The shape counts
+#   only for tool_name Bash with both keys, so no other call passes on one key.
 set -u
 command -v jq >/dev/null 2>&1 || exit 0
 IN=$(cat) || exit 0
 N=$(printf '%s' "$IN" | jq -c '{
   session_id, subagent: ((.agent_id // "") != ""),
   kind: ({Agent: "agent", Task: "agent", Bash: "shell"}[.tool_name // ""] // "other"),
-  background: (if .tool_name == "Monitor" or ((.tool_input // {}) | has("persistent") or has("timeout_ms")) then true
+  background: (if .tool_name == "Monitor" or (.tool_name == "Bash" and ((.tool_input // {}) | type == "object" and has("persistent") and has("timeout_ms"))) then true
                elif .tool_name == "Bash" then .tool_input.run_in_background == true
                else .tool_input.run_in_background != false end),
   timeout_ms: .tool_input.timeout, can_cap: false, hint: "run_in_background: true"}' 2>/dev/null) || exit 0

@@ -61,6 +61,11 @@ append() { # <block> <target>: the target must hold each line of the block
 }
 
 seed() { # <source> <target>: copy the source only when no target exists; never replace the user's file
+  # An old install linked the target to the source, so edits went into the checkout: make it a copy.
+  if [ -L "$2" ] && [ "$(real "$2")" = "$(real "$1")" ]; then
+    if [ "$CHECK" = 1 ]; then drift "$(rel "$2") still links to ${1#"$C"/}; run install.sh to make it a copy"; return; fi
+    rm -f "$2" && cp "$1" "$2" && echo "seed ${1#"$C"/} -> $(rel "$2") (was a link into the checkout)"; return
+  fi
   [ -e "$2" ] || [ -L "$2" ] && return
   if [ "$CHECK" = 1 ]; then drift "$(rel "$2") is missing (install.sh seeds it from ${1#"$C"/})"; return; fi
   mkdir -p "${2%/*}" && cp "$1" "$2" && echo "seed ${1#"$C"/} -> $(rel "$2")"
@@ -73,18 +78,24 @@ unlink_old() { # <source> <target>: remove a link that an old install made from 
 }
 
 merge() { # <hooks JSON in the checkout> <hooks JSON under HOME>: add our hook groups, keep the user's
-  local have
-  have=$(jq -r --slurpfile o "$1" '([$o[0].hooks[][].hooks[].command] - [.hooks[]?[]?.hooks[]?.command]) | length' "$2" 2>/dev/null)
-  [ "$have" = 0 ] && [ ! -L "$2" ] && return
+  local have t=$2 old=0
+  # An old install's link to our file is replaced. A link to the user's own file
+  # (a dotfiles repo) is kept, and the merge writes into the file it names.
+  if [ -L "$2" ]; then
+    if [ "$(real "$2")" = "$(real "$1")" ]; then old=1; else t=$(real "$2"); fi
+  fi
+  have=$(jq -r --slurpfile o "$1" '([$o[0].hooks[][].hooks[].command] - [.hooks[]?[]?.hooks[]?.command]) | length' "$t" 2>/dev/null)
+  [ "$have" = 0 ] && [ "$old" = 0 ] && return
   if [ "$CHECK" = 1 ]; then drift "$(rel "$2") does not register each hook of ${1#"$C"/}, or is still a link"; return; fi
   mkdir -p "${2%/*}" || return
-  if [ -L "$2" ]; then rm -f "$2"; fi
-  if [ ! -e "$2" ]; then cp "$1" "$2" && echo "merge ${1#"$C"/} -> $(rel "$2") (new file)"; return; fi
-  backup "$2" cp || return
+  if [ "$old" = 1 ]; then rm -f "$2"; fi
+  if [ ! -e "$t" ]; then cp "$1" "$t" && echo "merge ${1#"$C"/} -> $(rel "$2") (new file)"; return; fi
+  backup "$t" cp || return
   jq --slurpfile o "$1" '(. // {}) as $u | ([$u.hooks[]?[]?.hooks[]?.command]) as $mine
     | $u + {hooks: (reduce ($o[0].hooks | to_entries[]) as $e ($u.hooks // {};
         .[$e.key] = ((.[$e.key] // []) + [$e.value[] | select(([.hooks[].command] - $mine) | length > 0)])))}' \
-    "$2" > "$2.tmp.$$" && mv "$2.tmp.$$" "$2" && echo "merge ${1#"$C"/} -> $(rel "$2")"
+    "$t" > "$t.tmp.$$" && mv "$t.tmp.$$" "$t" && echo "merge ${1#"$C"/} -> $(rel "$2")" \
+    || { rm -f "$t.tmp.$$"; drift "cannot merge into $(rel "$2"); is it valid JSON?"; }
 }
 
 smoke() { # <cli> <adapter as registered>: refuse the first deny fixture, allow the first allow fixture

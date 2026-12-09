@@ -94,9 +94,9 @@ def save_state(path, offsets):
 
 
 async def fetch(c, offsets, seat, aliases, orchestrator=False, owners=(), pm=None):
+    """Return (lines, new offsets). Offsets advance over every message, shown or not."""
     if pm is not None:  # the old name, kept for one release
         orchestrator = pm
-    """Return (lines, new offsets). Offsets advance over every message, shown or not."""
     new, out = dict(offsets), []
     for chat, off in offsets.items():
         async for m in c.iter_messages(chat, offset_id=off, reverse=True, limit=LIMIT):

@@ -39,7 +39,7 @@ This repo holds the rules, role files, hooks and skills for a fleet of coding ag
    ./install.sh --check
    ```
 
-`install.sh` finds each CLI on the machine (`claude`, `codex`, `kimi`, `kilo`). For each CLI, it links the rules, the skills and the role files into your home directory, and it registers the hooks. The role files for Codex, Kimi Code and Kilo are at `~/.agent-config/agents/`. For Codex, the installer copies `codex/config.toml` only when `~/.codex/config.toml` does not exist, never links or replaces it, and leaves `~/.codex/agents/` alone. It adds the seat guard to `~/.codex/hooks.json` and keeps your own hooks there. Before it replaces a file that is not a link, it moves the file to `~/.agent-setup-backup/<time>/`. You can run it again. It changes only the drift.
+`install.sh` finds each CLI on the machine (`claude`, `codex`, `kimi`, `kilo`). For each CLI, it links the rules, the skills and the role files into your home directory, and it registers the hooks. The role files for Codex, Kimi Code and Kilo are at `~/.agent-config/agents/`. For Codex, the installer copies `codex/config.toml` only when `~/.codex/config.toml` does not exist, never links or replaces it, and leaves `~/.codex/agents/` alone. It adds the seat guard to `~/.codex/hooks.json` and keeps your own hooks there. An install before this version moved your own `~/.codex/config.toml` and `~/.codex/agents/` to `~/.agent-setup-backup/<time>/`; copy them back from there. Before it replaces a file that is not a link, it moves the file to `~/.agent-setup-backup/<time>/`. You can run it again. It changes only the drift.
 
 `./install.sh --check` changes nothing. On drift, it shows a `DRIFT` line for each problem and exits 1. Each Claude Code session start runs this check.
 
