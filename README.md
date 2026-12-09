@@ -42,7 +42,7 @@ This repo holds the rules, role files, hooks and skills for a fleet of coding ag
 
 `./install.sh --check` changes nothing. On drift, it shows a `DRIFT` line for each problem and exits 1. Each Claude Code session start runs this check.
 
-Codex runs a user hook only after you trust it. After the first install, start `codex`, open `/hooks` and trust the seat guard.
+Codex runs a user hook only after you trust it. The trust key holds the absolute path of `hooks.json`, so trust the seat guard on each host: start `codex`, open `/hooks` and trust it. `./install.sh --check` shows this as `UNENFORCED codex: trust`.
 
 To update, run `git pull --ff-only`. Then start each CLI again.
 
@@ -57,7 +57,7 @@ To update, run `git pull --ff-only`. Then start each CLI again.
    ```
 
 3. Make the project check file, and list it for `ORCH` in `.claude/role-files`. The checks in `agents/orchestrator-checks.md` use it. Write in it the read-only commands for the live system, the `INCIDENT:` conditions, the sweep and lost-ask tools, the project log, and the project line for each check.
-4. Give a role to a session. In Claude Code, run `~/.claude-config/agents/scripts/session-title.sh <CODE>`. For a different CLI, start it as `AGENT_ROLE=<CODE> <cli>`.
+4. Give a role to a session. In Claude Code, run `~/.claude-config/agents/scripts/session-title.sh <CODE>`. For a different CLI, start it as `AGENT_ROLE=<CODE> AGENT_ROLE_PID=$$ exec <cli>`.
 5. An orchestrator seat also needs a seat file that root owns. Only the user makes it, from their own terminal:
 
    ```bash
@@ -71,10 +71,10 @@ At each session start, `.claude/hooks/role-files.sh` shows the full text of `age
 The seat guard keeps the main loop of a standing seat (`ORCH`, `ISO`, `REVIEWER`) responsive, so that the seat can answer the fleet channel at all times. `agents/hooks/seat-guard.sh` holds the rule, and each CLI has an adapter in `agents/hooks/`. In a standing seat, the guard:
 
 - stops a subagent launch that does not run in the background;
-- sets the timeout of a foreground shell command to 30 s, or stops the command if the CLI cannot change the timeout;
+- stops a foreground shell command with a timeout over 30 s, or sets that timeout to 30 s where the CLI lets a hook change it (Kimi, Kilo);
 - stops a wait for an agent that is longer than 30 s.
 
-A task agent and a subagent are free. The guard gets the role from the role map that `session-title.sh` writes, or from `AGENT_ROLE`. If a CLI cannot do a part of the rule, `./install.sh --check` shows `UNENFORCED <cli>: <reason>`.
+A task agent is free. A subagent is free, but in Kimi the hook cannot tell a subagent from its seat. The guard gets the role from the role map that `session-title.sh` writes, or from `AGENT_ROLE` when `AGENT_ROLE_PID` is the CLI that runs the hook. A task CLI that a seat starts from its shell is not a seat. If a CLI cannot do a part of the rule, `./install.sh --check` shows `UNENFORCED <cli>: <reason>`.
 
 ## Other hooks
 

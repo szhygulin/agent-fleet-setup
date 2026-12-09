@@ -17,6 +17,7 @@ No role makes a gate in `CLAUDE.md` or `AGENTS.md` wider.
 - Guard each test-only knob with a tested refusal outside test environments. Ship each surface closed: least privilege, TLS on each listener, pinned non-root containers, secrets only from env or a store.
 - Before a destructive operation on real data, confirm a restorable backup newer than the last state, and dry-run the exact statement with its row count.
 - On the user's logged-in screen, confirm each target before input. Type no secret and install nothing. Delete each capture at the end of the turn. Leave each payment, order, agreement, wallet prompt and signature for the user to click, also after a go.
+- Build each missing piece that your acceptance needs, and make each design call yourself, marked `ASSUMED:`. A `dependency:` stop names only an input that your task cannot make: an outside release, a resource that another seat holds, or a go.
 - Report to your orchestrator only `DONE` with the result or `BLOCKED` with what you cannot do alone, with your token count. Ending without a report counts as `BLOCKED`.
 
 ## Pull requests and review

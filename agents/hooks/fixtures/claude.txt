@@ -1,2 +1,6 @@
-deny {"session_id":"smoke","tool_name":"Agent","tool_input":{"prompt":"p","description":"d"}}
+deny {"session_id":"smoke","tool_name":"Agent","tool_input":{"prompt":"p","description":"d","run_in_background":false}}
 allow {"session_id":"smoke","tool_name":"Agent","tool_input":{"prompt":"p","description":"d","run_in_background":true}}
+allow {"session_id":"smoke","tool_name":"Agent","tool_input":{"prompt":"p","description":"d"}}
+deny {"session_id":"smoke","tool_name":"Bash","tool_input":{"command":"make","timeout":31000}}
+deny {"session_id":"smoke","tool_name":"Bash","tool_input":{"command":"make"}}
+allow {"session_id":"smoke","tool_name":"Bash","tool_input":{"command":"make","timeout":30000}}

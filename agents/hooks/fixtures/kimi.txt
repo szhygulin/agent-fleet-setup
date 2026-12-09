@@ -1,5 +1,5 @@
 deny {"hook_event_name":"PreToolUse","session_id":"smoke","tool_name":"Agent","tool_input":{"prompt":"p","description":"d"}}
 allow {"session_id":"smoke","tool_name":"Agent","tool_input":{"prompt":"p","description":"d","run_in_background":true}}
-cap {"session_id":"smoke","tool_name":"Bash","tool_input":{"command":"make","timeout":31000}}
-cap {"session_id":"smoke","tool_name":"Bash","tool_input":{"command":"make"}}
-allow {"session_id":"smoke","tool_name":"Bash","tool_input":{"command":"make","timeout":30000}}
+cap:30 {"session_id":"smoke","tool_name":"Bash","tool_input":{"command":"make","timeout":31}}
+cap:30 {"session_id":"smoke","tool_name":"Bash","tool_input":{"command":"make"}}
+allow {"session_id":"smoke","tool_name":"Bash","tool_input":{"command":"make","timeout":30}}

@@ -26,12 +26,12 @@ mkdir -p "$SCRATCH/.claude" "$SCRATCH/bus/roles"
 printf 'ORCH\n' > "$SCRATCH/bus/roles/seat1"; printf 'ISO\n' > "$SCRATCH/bus/roles/seat2"
 printf 'REVIEWER2+QA\n' > "$SCRATCH/bus/roles/seat3"; printf 'QA\n' > "$SCRATCH/bus/roles/task1"
 
-verdict() { # <tool> <payload string> -> "deny" | "allow" | "cap"
+verdict() { # <tool> <payload string> -> "deny" | "allow"
   local tool=$1 arg=$2 payload out
   case "$tool" in
     Seat)  # the seat guard; the argument is the whole PreToolUse payload
       out=$(printf '%s' "$arg" | env -u AGENT_ROLE HOME="$SCRATCH" AGENT_BUS_DIR="$SCRATCH/bus" bash "$SEAT" 2>/dev/null)
-      case "$out" in *'"deny"'*) printf deny ;; *'"updatedInput":{'*'"timeout":30000'*) printf cap ;; *) printf allow ;; esac
+      case "$out" in *'"deny"'*) printf deny ;; *) printf allow ;; esac
       return ;;
     Bash)              payload=$(jq -n --arg c "$arg" '{tool_name:"Bash",tool_input:{command:$c}}') ;;
     Edit|Write)        payload=$(jq -n --arg t "$tool" --arg p "$arg" '{tool_name:$t,tool_input:{file_path:$p}}') ;;
