@@ -1,0 +1,7 @@
+
+# seat-guard: install.sh adds this block (agents/hooks/install.manifest).
+[[hooks]]
+event = "PreToolUse"
+matcher = "Agent|Bash"
+command = 'bash "$HOME/.agent-config/agents/hooks/kimi.sh"'
+timeout = 10

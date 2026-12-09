@@ -1,0 +1,17 @@
+{
+  "description": "Seat guard: the main loop of a standing seat stays responsive.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "wait_agent$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.codex/agents/hooks/codex.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

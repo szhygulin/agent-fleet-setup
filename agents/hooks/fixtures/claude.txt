@@ -1,0 +1,2 @@
+deny {"session_id":"smoke","tool_name":"Agent","tool_input":{"prompt":"p","description":"d"}}
+allow {"session_id":"smoke","tool_name":"Agent","tool_input":{"prompt":"p","description":"d","run_in_background":true}}

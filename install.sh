@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+#
+# install.sh — link this checkout into each agent CLI on this machine, and
+# register the hooks. One manifest drives it: agents/hooks/install.manifest.
+#
+#   ./install.sh           install. You can run it again; it changes only drift.
+#   ./install.sh --check   change nothing. Exit 1 on drift.
+#
+# Before it replaces or changes a file that is not a link, it puts a copy in
+# ~/.agent-setup-backup/<time>/. The check makes sure that:
+#   - each link resolves into this checkout;
+#   - jq is on PATH;
+#   - each hook script is executable;
+#   - each script path that a registration file names exists;
+#   - each adapter refuses its known-bad fixture and allows its known-good one.
+set -u
+C=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+H="$C/agents/hooks"
+CHECK=0; [ "${1:-}" = --check ] && CHECK=1
+BK="$HOME/.agent-setup-backup/$(date +%Y%m%d-%H%M%S)"
+bad=0
+drift() { printf 'DRIFT %s\n' "$*"; bad=1; }
+rel() { printf '~/%s' "${1#"$HOME"/}"; }
+
+real() { # the physical path of $1, with each link followed
+  local p=$1 n=0 t
+  while [ -L "$p" ] && [ "$n" -lt 16 ]; do
+    t=$(readlink "$p") || break
+    case "$t" in /*) p=$t ;; *) p=${p%/*}/$t ;; esac
+    n=$((n + 1))
+  done
+  if [ -d "$p" ]; then (cd "$p" && pwd -P); else printf '%s/%s' "$(cd "${p%/*}" 2>/dev/null && pwd -P)" "${p##*/}"; fi
+}
+
+backup() { # <file> <cp|mv>
+  mkdir -p "$BK/$(dirname "${1#"$HOME"/}")" && "$2" "$1" "$BK/${1#"$HOME"/}" && echo "backup $(rel "$1") -> $BK"
+}
+
+link() { # <source> <target>
+  [ -L "$2" ] && [ "$(real "$2")" = "$(real "$1")" ] && return
+  if [ "$CHECK" = 1 ]; then drift "link $(rel "$2") does not resolve to ${1#"$C"/} in $C"; return; fi
+  mkdir -p "${2%/*}" || return
+  if [ -e "$2" ] && [ ! -L "$2" ]; then backup "$2" mv || { drift "cannot back up $(rel "$2")"; return; }; fi
+  ln -sfn "$1" "$2" && echo "link $(rel "$2") -> $1"
+}
+
+append() { # <block> <target>: the target must hold each line of the block
+  local l miss=0 mark
+  while IFS= read -r l; do [ -z "$l" ] || grep -qxF -- "$l" "$2" 2>/dev/null || miss=1; done < "$1"
+  [ "$miss" = 0 ] && return
+  mark=$(grep -m1 . "$1")
+  if [ "$CHECK" = 1 ] || grep -qxF -- "$mark" "$2" 2>/dev/null; then
+    drift "$(rel "$2") does not hold the block ${1#"$C"/} (if an old block is there, edit it by hand)"; return
+  fi
+  mkdir -p "${2%/*}" || return
+  [ -f "$2" ] && { backup "$2" cp || return; }
+  cat "$1" >> "$2" && echo "append ${1#"$C"/} -> $(rel "$2")"
+}
+
+smoke() { # <cli> <adapter as registered>: refuse the first deny fixture, allow the first allow fixture
+  local v p out rc got
+  for v in deny allow; do
+    p=$(grep -m1 "^$v " "$H/fixtures/$1.txt" 2>/dev/null | cut -d' ' -f2-)
+    [ -n "$p" ] || { drift "hook $1: no $v line in agents/hooks/fixtures/$1.txt"; continue; }
+    out=$(printf '%s' "$p" | AGENT_ROLE=ORCH AGENT_BUS_DIR=/nonexistent bash "$2" 2>&1); rc=$?
+    got=allow; { [ "$rc" = 2 ] || printf '%s' "$out" | grep -qE '"(deny|block)"'; } && got=deny
+    [ "$got" = "$v" ] || drift "hook $1: the smoke run of $2 gave $got for the $v fixture"
+  done
+}
+
+hook() { # <cli> <adapter> <registration file under HOME>
+  local a="$C/$2" r="$HOME/$3" p q found=""
+  [ -x "$a" ] && [ -x "$H/seat-guard.sh" ] || drift "hook $1: $2 or agents/hooks/seat-guard.sh is not executable"
+  [ -f "$r" ] || { drift "hook $1: $(rel "$r") is missing"; return; }
+  # A registration file in agents/hooks (a plugin) runs the adapter beside it.
+  case "$(real "$r")" in "$H"/*) found=$(dirname "$(real "$r")")/${a##*/} ;; esac
+  for p in $(grep -oE '[$~/][A-Za-z0-9_./$~{}-]*\.(sh|py|js|mjs|ts)' "$r" 2>/dev/null | sort -u); do  # deliberate word-split
+    q=${p/#\~\//$HOME/}; q=${q//\$\{HOME\}/$HOME}; q=${q//\$HOME/$HOME}
+    [ -f "$q" ] || { drift "hook $1: $(rel "$r") names $p, which does not exist"; continue; }
+    [ "$(real "$q")" = "$(real "$a")" ] && found=$q
+  done
+  [ -n "$found" ] && [ -f "$found" ] || { drift "hook $1: $(rel "$r") does not register $2"; return; }
+  smoke "$1" "$found"
+}
+
+run() {
+  local cli kind src dst rest seen=" " skip=" " s
+  while read -r cli kind src dst rest; do
+    case "$cli" in ''|'#'*) continue ;; esac
+    case "$seen" in *" $cli "*) ;; *)
+      seen="$seen$cli "
+      # The first row of a CLI names its rules file. Without it here, skip the CLI.
+      command -v "$cli" >/dev/null 2>&1 && [ -e "$C/$src" ] || skip="$skip$cli " ;;
+    esac
+    case "$skip" in *" $cli "*) continue ;; esac
+    case "$kind" in
+      link)
+        case "$src" in
+          */\*) for s in "$C/${src%/\*}"/*; do [ -e "$s" ] && link "$s" "$HOME/${dst%/\*}/${s##*/}"; done ;;
+          .) link "$C" "$HOME/$dst" ;;
+          *) [ -e "$C/$src" ] && link "$C/$src" "$HOME/$dst" ;;
+        esac ;;
+      append) append "$C/$src" "$HOME/$dst" ;;
+      hook) [ "$CHECK" = 1 ] && hook "$cli" "$src" "$dst" ;;
+      none) [ "$CHECK" = 1 ] && echo "UNENFORCED $cli: $src $dst $rest" ;;
+    esac
+  done < "$H/install.manifest"
+}
+
+command -v jq >/dev/null 2>&1 || drift "jq is not on PATH; each hook fails open without it"
+[ -f "$H/install.manifest" ] || { drift "no manifest at $H/install.manifest"; exit 1; }
+[ "$CHECK" = 1 ] || { run; CHECK=1; }
+run
+[ "$bad" = 0 ] && echo "install check: OK ($C)"
+exit "$bad"

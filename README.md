@@ -1,0 +1,118 @@
+# agent-fleet-setup
+
+This repo holds the rules, role files, hooks and skills for a fleet of coding agents. It has one setup for Claude Code and one setup for Codex. Kimi Code and Kilo use the Codex rules file, `AGENTS.md`.
+
+## Roles
+
+- **Orchestrator** (code `ORCH`): it gets the user's goal and gives each task to an agent. It writes no product code. The lead orchestrator owns the task list and the team record.
+- **Isolated orchestrator** (code `ISO`): a second orchestrator for one model. It gets only the kinds of work that the team record blocks for that model.
+- **Reviewer** (code `REVIEWER`): it reviews each ready pull request with review subagents, fixes the findings and merges the pull request.
+- **Task agent**: it does one task from start to end and opens one pull request. An agent with no role code is a task agent.
+
+`CLAUDE.md` and `AGENTS.md` hold the global rules. `agents/README.md` holds the rules for all roles. Each role has one file in `agents/`.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `CLAUDE.md`, `.claude/`, `skills/` | The Claude Code side: the rules, the hooks, the settings and the skills. |
+| `AGENTS.md`, `codex/config.toml` | The Codex side. Kimi Code and Kilo also read `AGENTS.md`. |
+| `agents/` | The role files, the seat guard (`agents/hooks/`) and the scripts (`agents/scripts/`). |
+| `install.sh` | The installer for all CLIs. `agents/hooks/install.manifest` lists each link and each hook. |
+
+## Install
+
+1. Install `jq`. Without it, each hook allows all calls.
+2. Clone the repo:
+
+   ```bash
+   git clone https://github.com/szhygulin/agent-fleet-setup.git ~/dev/agent-fleet-setup
+   cd ~/dev/agent-fleet-setup
+   ```
+
+3. Read `CLAUDE.md`, `AGENTS.md`, `.claude/settings.json` and `codex/config.toml`. Change them for your user before you install.
+4. Install, then do the check:
+
+   ```bash
+   ./install.sh
+   ./install.sh --check
+   ```
+
+`install.sh` finds each CLI on the machine (`claude`, `codex`, `kimi`, `kilo`). For each CLI, it links the rules, the skills and the role files into your home directory, and it registers the hooks. Before it replaces a file that is not a link, it moves the file to `~/.agent-setup-backup/<time>/`. You can run it again. It changes only the drift.
+
+`./install.sh --check` changes nothing. On drift, it shows a `DRIFT` line for each problem and exits 1. Each Claude Code session start runs this check.
+
+Codex runs a user hook only after you trust it. After the first install, start `codex`, open `/hooks` and trust the seat guard.
+
+To update, run `git pull --ff-only`. Then start each CLI again.
+
+## Adapt the setup to a project
+
+1. Make the team record: one pinned issue with the title "Agent team setup" in a repo of your company. Write in it the seats, the hosts, the models, the routing order, the reviewer seat and the lead orchestrator. Only the lead orchestrator changes it.
+2. In each project, make the file `.claude/role-files`. Do not commit it, because the hook ignores a list that git tracks. Write one line for each project file that a role must read, as `<CODE> <absolute path>.md`:
+
+   ```text
+   ORCH /home/me/dev/project/docs/orchestrator-project.md
+   REVIEWER /home/me/dev/project/docs/gate.md
+   ```
+
+3. Make the project check file, and list it for `ORCH` in `.claude/role-files`. The checks in `agents/orchestrator-checks.md` use it. Write in it the read-only commands for the live system, the `INCIDENT:` conditions, the sweep and lost-ask tools, the project log, and the project line for each check.
+4. Give a role to a session. In Claude Code, run `~/.claude-config/agents/scripts/session-title.sh <CODE>`. For a different CLI, start it as `AGENT_ROLE=<CODE> <cli>`.
+5. An orchestrator seat also needs a seat file that root owns. Only the user makes it, from their own terminal:
+
+   ```bash
+   sudo ~/.claude-config/agents/scripts/orchestrator-seat.sh grant <session id> <session name>
+   ```
+
+At each session start, `.claude/hooks/role-files.sh` shows the full text of `agents/README.md`, the role file and the project files for the role, so that a compaction cannot remove them.
+
+## The seat guard
+
+The seat guard keeps the main loop of a standing seat (`ORCH`, `ISO`, `REVIEWER`) responsive, so that the seat can answer the fleet channel at all times. `agents/hooks/seat-guard.sh` holds the rule, and each CLI has an adapter in `agents/hooks/`. In a standing seat, the guard:
+
+- stops a subagent launch that does not run in the background;
+- sets the timeout of a foreground shell command to 30 s, or stops the command if the CLI cannot change the timeout;
+- stops a wait for an agent that is longer than 30 s.
+
+A task agent and a subagent are free. The guard gets the role from the role map that `session-title.sh` writes, or from `AGENT_ROLE`. If a CLI cannot do a part of the rule, `./install.sh --check` shows `UNENFORCED <cli>: <reason>`.
+
+## Other hooks
+
+- `.claude/hooks/gate.sh` stops actions that you cannot undo: a force push, an `--admin` merge, an on-chain broadcast, a privileged repo setting, a visibility change, and a session that gives itself the `ORCH` role with no seat file. An `--admin` merge needs `~/.claude/admin-merge-ok`, and a broadcast needs `~/.claude/onchain-broadcast-ok`. Only the user makes these files. Each file is valid for 24 hours.
+- `.claude/hooks/session-start.sh` restores the session's roles, stops orphan processes and shows deploy drift. It also runs `git fetch` in the checkout. **It deletes old session data:** each `~/.claude/projects/<dir>` that is 7 days old or older and whose recorded working directory no longer exists, with its `session-env` and `file-history` entries. Remove that block from the script if you want to keep those transcripts.
+
+## Local files
+
+- `~/.claude/CLAUDE.local.md`: facts about one machine. `CLAUDE.md` imports it. It is never committed.
+- `~/.codex/private/test-servers.md`: the names of your test hosts, for Codex. It is never committed.
+
+## Telegram watcher
+
+Each standing seat keeps one watcher on the fleet channel. The env file of the watcher holds `TELEGRAM_SESSION_STRING`, `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`.
+
+```bash
+python3 -I agents/scripts/tg_watch.py --env <env file> --seat "<seat name>" [--orchestrator --owner <user's account id>] <chat id>:<last read id>
+```
+
+It needs the Python packages `telethon` and `python-dotenv`. It shows the next message to its seat, with the sender's account id, and exits. `HOOK ERROR` means three failed polls.
+
+## Test
+
+These commands change nothing in your home directory:
+
+```bash
+bash .claude/hooks/test.sh && bash .claude/hooks/test.sh --selftest
+bash agents/hooks/test.sh && bash agents/hooks/test.sh --selftest
+python3 -I agents/scripts/tg_watch_test.py && python3 -I agents/scripts/tg_watch_test.py --selftest
+python3 -I agents/scripts/rule-parity.py --selftest && python3 -I agents/scripts/rule-parity.py
+```
+
+Each `--selftest` makes sure that its suite can fail. `rule-parity.py` compares `agents/rules-ledger.tsv` with the rule files. The ledger rows in this repo are examples.
+
+## Contribute
+
+Send each change as a pull request to `main`. The owner in `.github/CODEOWNERS` approves each pull request from an outside contributor before it merges. Run the tests before you send it. Write the rules and the documents in ASD-STE100.
+
+## License
+
+MIT. See `LICENSE`.

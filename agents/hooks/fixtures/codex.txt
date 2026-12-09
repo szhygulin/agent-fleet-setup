@@ -1,0 +1,6 @@
+deny {"session_id":"smoke","turn_id":"t","tool_name":"wait_agent","tool_input":{"targets":["a"],"timeout_ms":31000}}
+allow {"session_id":"smoke","turn_id":"t","tool_name":"wait_agent","tool_input":{"targets":["a"],"timeout_ms":30000}}
+allow {"session_id":"smoke","tool_name":"multi_agent_v1wait_agent","tool_input":{"targets":["a"]}}
+deny {"session_id":"smoke","tool_name":"multi_agent_v1wait_agent","tool_input":{"targets":["a"],"timeout_ms":600000}}
+allow {"session_id":"smoke","agent_id":"t2","agent_type":"worker","tool_name":"wait_agent","tool_input":{"timeout_ms":600000}}
+allow {"session_id":"smoke","tool_name":"spawn_agent","tool_input":{"message":"m"}}

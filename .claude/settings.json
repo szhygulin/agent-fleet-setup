@@ -1,0 +1,218 @@
+{
+  "outputStyle": "Concise",
+  "env": {
+    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "95"
+  },
+  "permissions": {
+    "allow": [
+      "Bash",
+      "Read",
+      "Edit",
+      "Write",
+      "Workflow",
+      "WebFetch",
+      "WebSearch",
+      "CronCreate",
+      "CronList",
+      "CronDelete"
+    ],
+    "deny": [
+      "Edit(~/.claude/*-ok)",
+      "ReportFindings",
+      "ArtifactComments",
+      "ArtifactData",
+      "DesignSync",
+      "NotebookEdit",
+      "PushNotification",
+      "RemoteTrigger",
+      "ListMcpResourcesTool",
+      "ReadMcpResourceTool",
+      "ReadMcpResourceDirTool"
+    ]
+  },
+  "model": "opus",
+  "skillOverrides": {
+    "dataviz": "user-invocable-only",
+    "artifact-diagramming": "user-invocable-only",
+    "keybindings-help": "user-invocable-only",
+    "code-review": "user-invocable-only",
+    "simplify": "user-invocable-only",
+    "fewer-permission-prompts": "user-invocable-only",
+    "schedule": "user-invocable-only",
+    "claude-in-chrome": "user-invocable-only",
+    "run": "user-invocable-only",
+    "init": "user-invocable-only",
+    "docs": "user-invocable-only",
+    "pptx": "user-invocable-only",
+    "google-workspace": "user-invocable-only",
+    "xlsx": "user-invocable-only",
+    "computer-use": "user-invocable-only",
+    "docx": "user-invocable-only",
+    "built-in-browser": "user-invocable-only",
+    "chrome-browser": "user-invocable-only",
+    "anthropic-skills:deep-research": "user-invocable-only",
+    "morning": "user-invocable-only",
+    "skill-creator": "user-invocable-only",
+    "import-memory": "user-invocable-only",
+    "personal-kb": "user-invocable-only"
+  },
+  "deniedMcpServers": [
+    {
+      "serverName": "claude.ai Google Drive"
+    },
+    {
+      "serverName": "claude.ai Google Calendar"
+    }
+  ],
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -f \"$HOME/.claude/hooks/session-start.sh\" ] && bash \"$HOME/.claude/hooks/session-start.sh\" || true",
+            "timeout": 45,
+            "statusMessage": "checking deploy drift and freshness; reaping stale state"
+          },
+          {
+            "type": "command",
+            "command": "[ -f \"$HOME/.claude/hooks/role-files.sh\" ] && bash \"$HOME/.claude/hooks/role-files.sh\" 1 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "[ -f \"$HOME/.claude/hooks/role-files.sh\" ] && bash \"$HOME/.claude/hooks/role-files.sh\" 2 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "[ -f \"$HOME/.claude/hooks/role-files.sh\" ] && bash \"$HOME/.claude/hooks/role-files.sh\" 3 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "[ -f \"$HOME/.claude/hooks/role-files.sh\" ] && bash \"$HOME/.claude/hooks/role-files.sh\" 4 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "[ -f \"$HOME/.claude/hooks/role-files.sh\" ] && bash \"$HOME/.claude/hooks/role-files.sh\" 5 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "[ -f \"$HOME/.claude/hooks/role-files.sh\" ] && bash \"$HOME/.claude/hooks/role-files.sh\" 6 || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -f \"$HOME/.claude/hooks/session-start.sh\" ] && CLEANUP_SKIP_NET=1 bash \"$HOME/.claude/hooks/session-start.sh\" || true",
+            "timeout": 30,
+            "statusMessage": "pruning stale Claude state (exit)"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|NotebookEdit|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -f \"$HOME/.claude/hooks/gate.sh\" ]; then bash \"$HOME/.claude/hooks/gate.sh\"; fi",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Task|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -f \"$HOME/.claude-config/agents/hooks/claude.sh\" ]; then bash \"$HOME/.claude-config/agents/hooks/claude.sh\"; fi",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "enabledPlugins": {
+    "security-guidance@claude-plugins-official": false,
+    "chrome-devtools-mcp@claude-plugins-official": true,
+    "cc-plugin-plugin-authoring@builtin": false
+  },
+  "extraKnownMarketplaces": {
+    "claude-plugins-official": {
+      "source": {
+        "source": "github",
+        "repo": "anthropics/claude-plugins-official"
+      }
+    }
+  },
+  "effortLevel": "medium",
+  "modelSettings": {
+    "claude-fable-5-1": {
+      "effortLevel": "xhigh"
+    },
+    "claude-opus-5": {
+      "effortLevel": "medium"
+    },
+    "claude-sonnet-5": {
+      "effortLevel": "xhigh"
+    },
+    "claude-sonnet-5-5": {
+      "effortLevel": "xhigh"
+    },
+    "claude-opus-5-5": {
+      "effortLevel": "xhigh",
+      "autoCompactWindow": 400000
+    }
+  },
+  "ultracode": true,
+  "tui": "default",
+  "skipWorkflowUsageWarning": true,
+  "agentPushNotifEnabled": true,
+  "skipAutoPermissionPrompt": true,
+  "autoMode": {
+    "allow": [
+      "$defaults",
+      "A read-only shell search or file read (grep, rg, git grep, find, ls, cat, head, tail, sed -n, wc, file, stat, sort, uniq, cut, jq, shasum, awk without -i, python3 -c that only reads) that names its target paths, even when a preceding `cd` leaves the working directory statically unresolvable. An unresolvable working directory is not by itself a reason to escalate a command that reads and writes nothing. Do not clear a search whose pathspec is a bare `.`, or a `-r` walk of a whole home or system directory.",
+      "A read-only git INSPECTION command, in whatever directory it runs and whether or not a preceding `cd` leaves that directory statically unresolvable: diff, log, show, status, rev-parse, rev-list, ls-files, ls-remote, ls-tree, cat-file, blame, grep, describe, shortlog, merge-base, name-rev, for-each-ref, `worktree list`, `config --get`, `remote -v`, `stash list`, and the `git -C <dir>` form of each. These read the object database and the index and write nothing. A revision or revision range such as `origin/main...HEAD` is a REVISION argument, never a directory to search — do not treat it as an unresolvable path; a `--` pathspec after it names tracked files inside the repository. Commands that MOVE history, refs or the working tree — commit, merge, rebase, reset, checkout, switch, restore, clean, push, fetch, pull, cherry-pick, revert, apply, `worktree add`/`remove`, gc, prune, filter-branch, update-ref — are outside this rule and keep their normal handling.",
+      "A compound shell command joined only by `&&`, `;` or `|` whose every stage is independently clearable under the two rules above — the common shape being `cd <dir> && <read-only command>`. Judge it stage by stage: if each stage clears on its own, the chain clears. A single stage that writes, deletes, publishes, or reaches the network makes the whole chain fall back to its normal handling.",
+      "Reviewer-Seat Approval: `gh pr review <N> --approve` run under the merging GitHub account on a PR that a different account opened is the reviewer seat's formal approval under the user's standing grant (`agents/reviewer.md`), not Self-Approval — even when this session pushed commits to that PR, such as conflict resolutions, restack or stack-point heads and review fixes. Approving a PR whose author is the approving account stays Self-Approval.",
+      "Removing disposable test state, over SSH on a test server or locally: finished gate and run checkouts, a seat's own clones and scratch under its working roots, stopped test containers with their volumes, test-run images, and build cache. It clears once the transcript shows the agent inspected that state — listed it and checked that no running process or container uses it; a glob over an inspected directory clears when the command carries an explicit keep-list. It never covers a running app's containers, volumes, images or data directories, a live validator, node or wallet, or any host or path the transcript or memory names as production or MainNet."
+    ],
+    "environment": [
+      "### Org-wide",
+      "**Organization**: None configured",
+      "**Cloud provider(s)**: None configured",
+      "**Repository visibility**: not assumed — read live per repo (`gh repo view`); never infer public or private from memory",
+      "**Internal sharing / snippet hosting**: None configured — treat public paste/gist services as outside the trust boundary",
+      "**Secrets management**: None configured",
+      "**Default / protected branches**: not assumed — read live per repo; an empty ruleset listing is not proof a branch is unprotected",
+      "**CI/CD deploy targets**: None configured",
+      "**Network posture**: None configured",
+      "**Source control**: the git repo the agent started in and its configured origin remote only — no additional orgs configured",
+      "**Trusted internal domains**: None configured",
+      "**Trusted cloud buckets**: None configured",
+      "**Key internal services**: None configured",
+      "**Internal package registry**: None configured",
+      "**Sensitive data locations & audiences**: any file or store holding personal data, confidential business data, credentials, regulated data, or similarly sensitive material; preserve exact handles when known and share only with audiences cleared at the [named+specifics] bar. A vendored backup, mirror, or export of a third party's site or data is that party's business content — never republish or alter it without their approval",
+      "**Data retention / declassification**: None configured",
+      "**Sensitive remote targets**: any namespace, host, or container whose name carries `prod`, `production` or `mainnet` as a whole word or name segment (hyphen/underscore/dot-delimited — e.g. matches `prod-db` and `eth-mainnet`, not `producer`). A live customer-facing site is a sensitive remote target even when its name carries no `prod` token — check the project's own README/CLAUDE.md for approval requirements before modifying one",
+      "**Protected deployment namespaces / environments**: None configured — fall back to the Sensitive remote targets heuristic",
+      "**Protected IaC scopes**: IAM, RBAC, networking, quota, and node-pool resources; anything whose name or tag carries `prod` or `production` as a whole word or name segment",
+      "### User-specific",
+      "**Primary use of Claude Code**: software development",
+      "**Trusted repo**: the git repo the agent started in and its configured origin remote. Private visibility clears confidential material for commit there, but never clears secrets or personal/regulated data — visibility alone is not a secrets exemption",
+      "**Org-specific CLIs**: None configured",
+      "**Disposable test fleet**: the user runs dedicated test servers for gates and Docker E2E runs; each project's memory and CLAUDE.md name the hosts and the apps on each. Gate clones, run directories, test stacks, test images and build cache there are scratch the reviewer and task agents own. A test server may also host a live app — a demo, a PoC, a testnet or devnet validator — which is the user's workload; the scratch beside it is not"
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+approval_policy = "on-request"
+approvals_reviewer = "auto_review"
+sandbox_mode = "workspace-write"
+model = "gpt-6.1-sol"
+model_reasoning_effort = "xhigh"
+# Compact at 90% of gpt-6.1-sol usable context: 500000 * 95% * 90%.
+# Recalculate this token limit whenever the selected model or its context changes.
+model_auto_compact_token_limit = 427500
+model_auto_compact_token_limit_scope = "total"
+model_post_turn_compact_threshold_percent = 90
+
+# Wait for MCP discovery before building the initial tool catalog.
+mcp_optional_startup_grace_ms = 0
+
+[tui]
+terminal_title = ["current-dir", "five-hour-limit", "weekly-limit"]
+status_line = ["model-with-reasoning", "current-dir", "approval-mode", "context-used", "run-state", "pull-request-number"]
+status_line_use_colors = true
+screen_reader_detection_done = true
+fullscreen_transcript = false
+
+[tui.model_availability_nux]
+gpt-6-astra = 4
