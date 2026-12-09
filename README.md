@@ -91,7 +91,7 @@ A task agent is free. A subagent is free, but in Kimi the hook cannot tell a sub
 
 ## Other hooks
 
-- `.claude/hooks/gate.sh` stops actions that you cannot undo: a force push, an on-chain broadcast, a privileged repo setting, a visibility change, and a session that gives itself the `ORCH` or `SUPER` role with no seat file. An `--admin` merge needs `~/.claude/admin-merge-ok`, and a broadcast needs `~/.claude/onchain-broadcast-ok`. Only the user makes these files. Each file is valid for 24 hours.
+- `.claude/hooks/gate.sh` stops actions that you cannot undo: a force push, an on-chain broadcast, a privileged repo setting, a visibility change, and a session that gives itself the `ORCH` or `SUPER` role with no seat file. A broadcast needs `~/.claude/onchain-broadcast-ok`. Only the user makes this file. It is valid for 24 hours.
 - `.claude/hooks/session-start.sh` restores the session's roles, stops orphan processes and shows deploy drift. It also runs `git fetch` in the checkout. **It deletes old session data:** each `~/.claude/projects/<dir>` that is 7 days old or older and whose recorded working directory no longer exists, with its `session-env` and `file-history` entries. Remove that block from the script if you want to keep those transcripts.
 
 ## Local files

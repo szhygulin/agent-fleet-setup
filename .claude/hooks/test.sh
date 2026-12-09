@@ -148,6 +148,14 @@ restate() { printf '{"session_id":"%s"}' "$1" | HOME="$SCRATCH" CLAUDE_CONFIG_DI
               | grep -c '^claude-roles: the role map .* holds '; }
 chk 1 "$(restate r1)" 'a role on file is restated at session start'
 chk 0 "$(restate r2)" 'an entry that is not only role codes is not echoed'
+
+# A non-GNU timeout(1) with no -k made the install check UNKNOWN on a Mac (12-09).
+# Session start must use timeout only when it takes -k.
+mkdir -p "$SCRATCH/shim"
+printf '#!/bin/sh\ncase "$1" in -k) exit 125 ;; esac\nexec "$@"\n' > "$SCRATCH/shim/timeout"
+chmod +x "$SCRATCH/shim/timeout"
+to_pick=$(sed -n '/^_to=""/,/^elif .*gtimeout/p' session-start.sh)
+chk "" "$(PATH="$SCRATCH/shim:/usr/bin:/bin" bash -c "$to_pick"'; printf %s "$_to"')" 'a timeout with no -k is not used'
 chk 0 "$(restate r9)" 'a session with no role gets no restatement'
 
 # A role's files are printed in full at session start, split into parts under

@@ -46,3 +46,4 @@ No role makes a gate in `CLAUDE.md` or `AGENTS.md` wider.
 - A role file holds rules. A procedure goes in a skill or a tool, and the role file names it.
 - A project's listed role files are the `.md` files that its untracked `.claude/role-files` lists for the role code, one `<CODE> <absolute path>` per line.
 - Each standing seat writes its handoff file at each state change: its open tasks with links, pending asks, waits and parks, and each live wake path (cron, watcher, monitor) with how to re-arm it. After a compaction, re-arm each wake path that it lists before other work.
+- An installed setup copy carries no local commit and updates only by `git pull --ff-only`, with the CLI keys of `settings.json` stashed.
