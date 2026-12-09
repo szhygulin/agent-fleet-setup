@@ -5,13 +5,13 @@
 set -u
 S="$(cd "$(dirname "$0")" && pwd)/seat-fast-watch.sh"
 T=$(mktemp -d "${TMPDIR:-/tmp}/fastwatch.XXXXXX") || exit 1
-pids=""
-trap 'for p in $pids; do kill "$p" 2>/dev/null; done; rm -rf "${T:?}"' EXIT
+# Each background watcher writes its PID to $T/pids. The exit trap stops each one.
+trap 'for p in $(cat "$T/pids" 2>/dev/null); do kill "$p" 2>/dev/null; done; rm -rf "${T:?}"' EXIT
 fail=0
 ok() { if [ "$1" = "$2" ]; then echo "PASS $3"; else echo "FAIL $3: want $1 got $2"; fail=1; fi; }
 D="$T/d"; mkdir -p "$D"
 fw() { TG_WATCH_DIR="$D" FAST_WATCH_SLEEP=0.2 bash "$S" "$@"; }
-bg() { fw "$@" > "$T/bg.out" 2>&1 & pids="$pids $!"; echo $!; }
+bg() { TG_WATCH_DIR="$D" FAST_WATCH_SLEEP=0.2 bash "$S" "$@" > "$T/bg.out" 2>&1 & echo $! >> "$T/pids"; echo $!; }
 # bounded <command>: its exit code, or 143 if it still runs after 3 s (a guard that is missing must not hang the test).
 bounded() { "$@" >/dev/null 2>&1 & local p=$! k; ( sleep 3; kill "$p" ) >/dev/null 2>&1 & k=$!; wait "$p"; local rc=$?; kill "$k" 2>/dev/null; echo "$rc"; }
 alive() { sleep 1; kill -0 "$1" 2>/dev/null && echo up || echo down; }
