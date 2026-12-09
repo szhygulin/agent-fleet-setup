@@ -82,6 +82,7 @@ cx() { printf '{"session_id":"%s","cwd":"","hook_event_name":"SessionStart","sou
 ok 1 "$(cx rs | jq -r '.hookSpecificOutput.additionalContext' | has 'BEGIN role file .*orchestrator-checks.md')" 'codex-roles.sh: an ORCH seat gets orchestrator-checks.md'
 ok SessionStart "$(cx rs | jq -r '.hookSpecificOutput.hookEventName')" 'codex-roles.sh: the output is SessionStart additionalContext'
 ok 0 "$(cx rn | wc -c | tr -d ' ')" 'codex-roles.sh: a session with no role gets nothing'
+ok 0 "$(cx rq | wc -c | tr -d ' ')" 'codex-roles.sh: a task role (QA) gets nothing'
 ok 1 "$(jq '[.hooks.SessionStart[] | select(.matcher | test("compact")) | .hooks[] | select(.command | test("codex-roles.sh")) | select(.additionalContextLimit > 2500)] | length' codex-hooks.json)" 'codex-hooks.json: SessionStart runs codex-roles.sh after a compaction, over the default limit'
 km() { printf '{"hook_event_name":"%s","session_id":"%s","cwd":""}' "$1" "$2" | env -u AGENT_ROLE AGENT_BUS_DIR="$B" bash kimi-roles.sh | jq -r '.hookSpecificOutput.additionalContext // empty' | has 'BEGIN role file .*agents/README.md'; }
 ok 1 "$(km SessionStart rs)" 'kimi-roles.sh: SessionStart prints the role files'
@@ -89,6 +90,8 @@ ok 0 "$(km UserPromptSubmit rs)" 'kimi-roles.sh: a prompt with no compaction bef
 ok 0 "$(km PostCompact rs)" 'kimi-roles.sh: PostCompact prints nothing'
 ok 1 "$(km UserPromptSubmit rs)" 'kimi-roles.sh: the first prompt after a compaction prints the role files'
 ok 0 "$(km UserPromptSubmit rs)" 'kimi-roles.sh: the second prompt after it prints nothing'
+km PostCompact rs >/dev/null; km SessionStart rs >/dev/null
+ok 0 "$(km UserPromptSubmit rs)" 'kimi-roles.sh: a SessionStart after a compaction clears the mark, so the next prompt prints nothing'
 km PostCompact rn >/dev/null
 ok 0 "$(km UserPromptSubmit rn)" 'kimi-roles.sh: a session with no role gets nothing after a compaction'
 # The env marker: the hook of the seat CLI prints, a child CLI of the seat does not.
@@ -102,6 +105,17 @@ if command -v node >/dev/null 2>&1; then
     const b = { system: ["base"] }; await h({ sessionID: "rn" }, b)
     console.log(a.system.length, /orchestrator-checks\.md/.test(a.system[1] ?? ""), b.system.length)' "$H/kilo-roles-plugin.js" 2>&1)
   ok "2 true 1" "$r" 'kilo-roles-plugin.js: a seat gets the role files in its system prompt, a session with no role does not'
+  # The re-arm line comes in the first request and in the first request after a compaction, not in each request.
+  r=$(env -u AGENT_ROLE AGENT_BUS_DIR="$B" node --input-type=module -e '
+    const p = await (await import(process.argv[1])).default.server({ directory: "" })
+    const h = p["experimental.chat.system.transform"]
+    const req = async () => { const o = { system: [] }; await h({ sessionID: "rs" }, o); const t = o.system[0] ?? ""
+      return (/BEGIN role file/.test(t) ? "F" : "-") + (/before other work, re-arm each wake path/.test(t) ? "R" : "-") }
+    const out = [await req(), await req()]
+    await p.event({ event: { type: "session.compacted", properties: { sessionID: "rs" } } })
+    out.push(await req(), await req())
+    console.log(out.join(" "))' "$H/kilo-roles-plugin.js" 2>&1)
+  ok "FR F- FR F-" "$r" 'kilo-roles-plugin.js: the re-arm line only in the first request after a start or a compaction'
 else
   echo 'SKIP kilo-roles-plugin.js: node is not on PATH'
 fi
