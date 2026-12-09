@@ -243,6 +243,10 @@ git commit -m "session-start: restate agent-bus/roles after a compaction"
 {"session_id":"seat4","tool_name":"Agent","tool_input":{"prompt":"p","run_in_background":false}}
 === deny Seat super-bash-31s
 {"session_id":"seat4","tool_name":"Bash","tool_input":{"command":"make test","timeout":31000}}
+=== allow Seat monitor-as-bash
+{"session_id":"seat1","tool_name":"Bash","tool_input":{"command":"tail -f log","description":"d","timeout_ms":300000,"persistent":false}}
+=== allow Seat monitor-by-name
+{"session_id":"seat4","tool_name":"Monitor","tool_input":{"command":"tail -f log","description":"d","persistent":true}}
 === allow Seat agent-background
 {"session_id":"seat1","tool_name":"Agent","tool_input":{"prompt":"p","run_in_background":true}}
 === allow Seat agent-inside-subagent
