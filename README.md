@@ -105,6 +105,7 @@ These commands change nothing in your home directory:
 bash .claude/hooks/test.sh && bash .claude/hooks/test.sh --selftest
 bash agents/hooks/test.sh && bash agents/hooks/test.sh --selftest
 python3 -I agents/scripts/tg_watch_test.py && python3 -I agents/scripts/tg_watch_test.py --selftest
+bash agents/scripts/wake-seat-test.sh
 python3 -I agents/scripts/rule-parity.py --selftest && python3 -I agents/scripts/rule-parity.py
 ```
 

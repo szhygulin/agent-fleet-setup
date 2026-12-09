@@ -86,11 +86,21 @@ def load_state(path, offsets):
 
 
 def save_state(path, offsets):
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    # The state directory and file are for this user only (0700 and 0600), whatever the umask.
+    os.makedirs(os.path.dirname(path) or ".", mode=0o700, exist_ok=True)
     tmp = f"{path}.tmp{os.getpid()}"
-    with open(tmp, "w") as f:
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         f.write(" ".join(f"{k}:{v}" for k, v in offsets.items()) + "\n")
     os.replace(tmp, path)
+
+
+def start_wake(cmd):
+    """Start the --wake command, detached, with umask 077 so that the files it writes are for this user only."""
+    try:
+        subprocess.Popen(["bash", "-c", cmd], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True, umask=0o077)
+    except Exception as e:
+        print(f"tg_watch: wake failed: {e}", file=sys.stderr, flush=True)
 
 
 async def fetch(c, offsets, seat, aliases, orchestrator=False, owners=(), pm=None):
@@ -130,7 +140,7 @@ def parse_args(argv):
         if t == "--":
             rest += argv[i:]
             break
-        if t in ("--env", "--seat", "--alias", "--owner", "--state"):  # its value is never a chat spec
+        if t in ("--env", "--seat", "--alias", "--owner", "--state", "--wake"):  # its value is never a chat spec
             # "--opt=value" so a dash-leading value is not read as an option (argparse differs by Python version)
             rest += [f"{t}={argv[i + 1]}"] if i + 1 < len(argv) else [t]
             i += 2
@@ -165,13 +175,6 @@ async def watch(c, a, offsets, state):
             except OSError as e:
                 print(f"tg_watch: cannot write state {state}: {e}", file=sys.stderr, flush=True)
             if out:
-                if a.wake:
-                    try:
-                        subprocess.Popen(["bash", "-c", a.wake], stdin=subprocess.DEVNULL,
-                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                         start_new_session=True, close_fds=True)
-                    except Exception as e:
-                        print(f"tg_watch: wake failed: {e}", file=sys.stderr, flush=True)
                 break
             if not listening:
                 print("HOOK LISTENING", flush=True)
@@ -183,6 +186,10 @@ async def watch(c, a, offsets, state):
     for line in out:
         print(line)
     print("STATE " + " ".join(f"{k}:{v}" for k, v in offsets.items()), flush=True)
+    # The wake starts only after the lines and STATE are out, so the spool holds the message when the wake drains it.
+    wake = getattr(a, "wake", None)
+    if out and wake:
+        start_wake(wake)
     return code
 
 
