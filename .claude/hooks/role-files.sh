@@ -34,6 +34,7 @@ paths() {
   for code in $codes; do   # deliberate word-split
     case "$code" in
       ORCH|ORCH[0-9]*)         printf '%s\n' "$CFG/agents/orchestrator.md" ;;
+      SUPER|SUPER[0-9]*)       printf '%s\n' "$CFG/agents/orchestrator.md" "$CFG/agents/super-orchestrator.md" ;;
       REVIEWER|REVIEWER[0-9]*) printf '%s\n' "$CFG/agents/reviewer.md" ;;
       ISO|ISO[0-9]*)           printf '%s\n' "$CFG/agents/isolated-orchestrator.md" ;;
     esac

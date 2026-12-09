@@ -182,6 +182,12 @@ gh api -X POST repos/o/r/issues/1/comments -f body='POST /api/v1/transfer-reques
 bash ~/.claude-config/agents/scripts/session-title.sh OPS ORCH2
 === deny Bash orch-self-assign-plus
 ~/.claude-config/agents/scripts/session-title.sh ORCH+OPS
+=== deny Bash super-self-assign
+~/.claude-config/agents/scripts/session-title.sh SUPER
+=== deny Bash super-self-assign-plus
+~/.claude-config/agents/scripts/session-title.sh OPS SUPER2+QA
+=== allow Bash super-near-miss-prefix
+~/.claude-config/agents/scripts/session-title.sh SUPERB
 === allow Bash orch-near-miss-other-role
 ~/.claude-config/agents/scripts/session-title.sh OPS
 === allow Bash orch-near-miss-prefix
@@ -221,7 +227,7 @@ git commit -m "session-start: restate agent-bus/roles after a compaction"
 
 # The seat guard (agents/hooks/claude.sh). The line is the whole PreToolUse
 # payload. In the main loop of a standing seat (seat1 ORCH, seat2 ISO, seat3
-# REVIEWER2+QA), an agent launch with run_in_background false is refused (no flag
+# REVIEWER2+QA, seat4 SUPER), an agent launch with run_in_background false is refused (no flag
 # runs in the background), and a foreground Bash call with a timeout over 30 s,
 # or no timeout (120 s), is refused. A subagent (agent_id) and a task agent
 # (task1) are free.
@@ -233,6 +239,10 @@ git commit -m "session-start: restate agent-bus/roles after a compaction"
 {"session_id":"seat3","tool_name":"Agent","tool_input":{"prompt":"p","run_in_background":false}}
 === allow Seat agent-no-flag
 {"session_id":"seat3","tool_name":"Agent","tool_input":{"description":"d","prompt":"p"}}
+=== deny Seat super-foreground
+{"session_id":"seat4","tool_name":"Agent","tool_input":{"prompt":"p","run_in_background":false}}
+=== deny Seat super-bash-31s
+{"session_id":"seat4","tool_name":"Bash","tool_input":{"command":"make test","timeout":31000}}
 === allow Seat agent-background
 {"session_id":"seat1","tool_name":"Agent","tool_input":{"prompt":"p","run_in_background":true}}
 === allow Seat agent-inside-subagent

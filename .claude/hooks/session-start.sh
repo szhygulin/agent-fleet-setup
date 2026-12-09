@@ -81,7 +81,7 @@ done
 # turn from context while the role map still holds it. Stdout here is injected
 # into the session, so the role survives. The map is a file the user's account
 # can write, so an entry is printed only when it is nothing but role codes, and
-# an ORCH code is stated together with whether the root-owned seat file backs it.
+# an ORCH or SUPER code is stated together with whether the root-owned seat file backs it.
 # Runs BEFORE the reaper below, and refreshes the entry it restates.
 if [ "$SKIP_NET" != 1 ] && [ ! -t 0 ] && command -v jq >/dev/null 2>&1; then
   sid=$(jq -r '.session_id // ""' 2>/dev/null)
@@ -95,12 +95,12 @@ if [ "$SKIP_NET" != 1 ] && [ ! -t 0 ] && command -v jq >/dev/null 2>&1; then
         [ "$DRY_RUN" = 1 ] || touch "$rf" 2>/dev/null
         printf 'claude-roles: the role map (written by session-title.sh) holds %s for this session, and a role holds across compaction and resume. Work inside it. Its role files are printed in full in this session start'"'"'s \"claude-roles: role files, part N of M\" blocks (role-files.sh); read every part. If no part 1 block is in context, read %s/agents/README.md and the role'"'"'s file now.\n' "$role" "$CFG"
         case "+$(printf '%s' "$role" | tr 'a-z' 'A-Z')+" in
-          *+ORCH+*|*+ORCH[0-9]*)
+          *+ORCH+*|*+ORCH[0-9]*|*+SUPER+*|*+SUPER[0-9]*)
             seat="/etc/claude-orchestrator/$sid"
             if [ -f "$seat" ] && [ "$(stat -c %u "$seat" 2>/dev/null || stat -f %u "$seat" 2>/dev/null)" = 0 ]; then
               printf 'claude-roles: the root-owned orchestrator seat file is on file for this session.\n'
             else
-              warn "the role map names this session ORCH but no root-owned seat file backs it, so its relays are void — the user grants it from their own terminal: sudo $CFG/agents/scripts/orchestrator-seat.sh grant $sid <this session's name>"
+              warn "the role map names this session ORCH or SUPER but no root-owned seat file backs it, so its relays are void — the user grants it from their own terminal: sudo $CFG/agents/scripts/orchestrator-seat.sh grant $sid <this session's name>"
             fi ;;
         esac
         # A standing seat keeps a fleet watcher from its session's start
@@ -109,7 +109,7 @@ if [ "$SKIP_NET" != 1 ] && [ ! -t 0 ] && command -v jq >/dev/null 2>&1; then
         # this proves one runs on this host for the code, not that it is this
         # session's. A pgrep error is UNKNOWN, never a silent pass.
         for code in $(printf '%s' "$role" | tr 'a-z+' 'A-Z '); do   # deliberate word-split
-          case "$code" in ORCH|ORCH[0-9]*|REVIEWER|REVIEWER[0-9]*) ;; *) continue ;; esac
+          case "$code" in ORCH|ORCH[0-9]*|SUPER|SUPER[0-9]*|REVIEWER|REVIEWER[0-9]*) ;; *) continue ;; esac
           pgrep -u "$(id -u)" -i -f -- "agents/scripts/tg_watch\.py .*--seat[= ][\"']?([^ \"'-][^ ]* ){0,3}$code[\"']?( |\$)" >/dev/null 2>&1
           case $? in
             0) ;;

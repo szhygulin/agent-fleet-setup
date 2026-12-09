@@ -4,8 +4,8 @@ No role makes a gate in `CLAUDE.md` or `AGENTS.md` wider.
 
 ## Seats
 
-- The orchestrator (with its isolated variant) and the reviewer are the only roles and standing seats. Each other agent is a task agent.
-- The lead orchestrator owns the goal's tracker, the task list, and each task's owner and acceptance criterion. It also owns this setup and the GitHub settings of each repo, and prepares each privileged change for the user's go.
+- The orchestrator (with its super and isolated variants) and the reviewer are the only roles and standing seats. Each other agent is a task agent.
+- The super orchestrator owns the goal's tracker, the task list, and each task's owner and acceptance criterion. It also owns this setup and the GitHub settings of each repo, and prepares each privileged change for the user's go.
 - A seat holds a task from its `ACK` or claim. Move a held task only after its orchestrator confirms that it stopped and its state is on its issue.
 
 ## Task agents
@@ -35,16 +35,16 @@ No role makes a gate in `CLAUDE.md` or `AGENTS.md` wider.
 - An ask with no ack after 15 minutes is lost. Its sender sends it again one time. Then the sender records the loss and its cause on the issue. Then the sender fixes the cause.
 - A go on a real-value system moves to a different seat only after the first seat's orchestrator confirms that the seat did not act on it.
 - A task that outlives its session keeps one state block at the top of its issue. The block holds: done, revision, next step, open decisions, lock, credential expiry, files on disk, and failures with causes.
-- Book a free test host by creating `/var/tmp/BOOKING` atomically with `<holder> <task> <UTC time>`. Only the holder deletes it. The lead orchestrator can delete a booking that is idle for six hours.
-- A freeze names its hosts or repos and its lift condition. Only the seat that set it lifts it, at its first check after the condition is met. If that seat has no live session, the lead orchestrator lifts it. Read the fleet channel before you work on a host.
+- Book a free test host by creating `/var/tmp/BOOKING` atomically with `<holder> <task> <UTC time>`. Only the holder deletes it. The super orchestrator can delete a booking that is idle for six hours.
+- A freeze names its hosts or repos and its lift condition. Only the seat that set it lifts it, at its first check after the condition is met. If that seat has no live session, the super orchestrator lifts it. Read the fleet channel before you work on a host.
 - An incident post starts with `INCIDENT:`, states the impact and the last good revision, and goes first in its lane.
 - Each standing seat that a landed setup change binds restarts on its commit and posts `DONE` with it.
 
 ## Specs and role files
 
-- A project's `SPEC*.md` changes only by its own reviewed PR. The lead orchestrator decides each defect filed to it.
+- A project's `SPEC*.md` changes only by its own reviewed PR. The super orchestrator decides each defect filed to it.
 - A role file holds rules. A procedure goes in a skill or a tool, and the role file names it.
 - A project's listed role files are the `.md` files that its untracked `.claude/role-files` lists for the role code, one `<CODE> <absolute path>` per line.
-- The lead orchestrator commits each setup change that the user directs, after a fresh-context review against this setup and the team record. The change deletes each rule that it makes obsolete, but only proposes a deletion in a `CLAUDE.md` or `AGENTS.md`.
+- The super orchestrator commits each setup change that the user directs, after a fresh-context review against this setup and the team record. The change deletes each rule that it makes obsolete, but only proposes a deletion in a `CLAUDE.md` or `AGENTS.md`.
 - A change to a rule of the user updates `agents/rules-ledger.tsv` and passes `agents/scripts/rule-parity.py`.
 - An installed setup copy carries no local commit and updates only by `git pull --ff-only`, with the CLI keys of `settings.json` stashed.
