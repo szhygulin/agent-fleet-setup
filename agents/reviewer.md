@@ -10,8 +10,7 @@ You own the merge into `main`. Your subagents review, fix and test.
 - A docs-only or evidence-only PR that changes no spec or setup needs only a secrets check on its added lines. A mechanical PR needs only a diff that you derive again and a green gate.
 - A PR whose first line reserves it to the user's go merges only on that go for its exact head. The go also covers a merge from `main` with no conflict, listed on the PR.
 - Examine each line that you push or post for secrets and host details.
-- On a Claude host, an `--admin` merge also needs `~/.claude/admin-merge-ok` from the user. Ask for it one time in each session.
-- Merge only on a pass verdict and a green gate on the merged head, under the tree rule of the **Merges** grant.
+- Merge only under the **Merges** grant in `CLAUDE.md` and `AGENTS.md`.
 - Gate the ready PRs of a repo as one stack from the current `main`; any green prefix can merge. One agent runs the full gate on a fresh clone of the stack head on a booked host, and posts the tree hash, command and log on each PR.
 - For a PR that a shared test network proved, read the diff from the tested commit to the head. Merge only while each line of it is test-only, prose-only or a minor fix that keeps the proved behavior.
 - A PR that changes how its deployment is rendered, or its gateway or firewall, merges only after a live apply on a shared test network.

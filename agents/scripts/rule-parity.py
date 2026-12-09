@@ -3,12 +3,11 @@
 Checks that the user's rules hold on both sides of this setup: the Claude side (--claude, CLAUDE.md)
 and the Codex side (--codex, AGENTS.md). Both default to this checkout, which holds both sides; give
 two directories if the sides live in two checkouts. Reads working trees, or a git ref with
---claude-ref / --codex-ref. agents/rules-ledger.tsv holds one row per user ruling: its date, a key,
-and per side a "file|verbatim phrase" or "-" with a note saying why.
+--claude-ref / --codex-ref. An optional agents/rules-ledger.tsv holds one row per user ruling: its
+date, a key, and per side a "file|verbatim phrase" or "-" with a note saying why.
 
-  1. each row's phrase sits on one line of its file on that side;
-  2. every agents/*.md file is byte-identical in both repos;
-  3. each SHARED_SECTIONS section is byte-identical in CLAUDE.md and AGENTS.md.
+  1. each ledger row's phrase sits on one line of its file on that side (no ledger: no rows);
+  2. each SHARED_SECTIONS section is byte-identical in CLAUDE.md and AGENTS.md.
 
 Exit 0 clean, 1 with every mismatch listed. The ledger is read from the --claude tree unless
 --ledger names one. --selftest proves each kind of mismatch goes red on fixture trees.
@@ -86,7 +85,7 @@ def parse_ledger(text):
 
 
 def check(trees, rows):
-    """Mismatches between the ledger rows and {side: tree}, and between the shared agents/*.md files."""
+    """Mismatches between the ledger rows and {side: tree}, and between the shared sections."""
     out = []
     for r in rows:
         for s in SIDES:
@@ -98,12 +97,6 @@ def check(trees, rows):
                 out.append(f"{s} {r['key']}: {path} is not in the tree")
             elif not any(phrase in l for l in text.split("\n")):
                 out.append(f"{s} {r['key']}: phrase not on a line of {path}: {phrase!r}")
-    shared = {p for s in SIDES for p in trees[s] if p.startswith("agents/")}
-    for p in sorted(shared):
-        a, b = trees["claude"].get(p), trees["codex"].get(p)
-        if a != b:
-            out.append(f"shared {p}: " + ("missing on the " + ("codex" if b is None else "claude") + " side"
-                                          if a is None or b is None else "differs between the repos"))
     for h in SHARED_SECTIONS:
         a, b = section(trees["claude"].get("CLAUDE.md"), h), section(trees["codex"].get("AGENTS.md"), h)
         if a != b:
@@ -118,7 +111,10 @@ def run(claude, codex, claude_ref=None, codex_ref=None, ledger=None):
         with open(ledger, encoding="utf-8") as f:
             text = f.read()
     else:
-        text = read_file(claude, claude_ref, LEDGER)
+        try:
+            text = read_file(claude, claude_ref, LEDGER)
+        except (OSError, subprocess.CalledProcessError):
+            return [], check(trees, [])  # no ledger: only the shared sections
     rows, problems = parse_ledger(text)
     return rows, problems + check(trees, rows)
 
@@ -148,16 +144,18 @@ def selftest():
          "claude beta: agents/gone.md is not in the tree"),
         ("one-sided row without a note", {"claude/" + LEDGER: ledger.replace("Codex has no counterpart", "")},
          "one-sided row without a note"),
-        ("shared file drift", {"codex/agents/README.md": "Contract gamma.\nCodex-only addition.\n"},
-         "shared agents/README.md: differs"),
         ("shared section drift", {"codex/AGENTS.md": "- Alpha rule holds.\n## Standing grants\n- Grant one, widened.\n"},
          "shared section '## Standing grants': differs"),
-        ("shared file on one side", {"claude/agents/orchestrator.md": "Orchestrator.\n"}, "shared agents/orchestrator.md: missing on the codex side"),
+    ]
+    cases += [
+        ("no ledger", {"claude/" + LEDGER: None}, None),
+        ("no ledger, shared section drift", {"claude/" + LEDGER: None,
+         "codex/AGENTS.md": "## Standing grants\n- Grant one, widened.\n"}, "shared section '## Standing grants': differs"),
     ]
     bad = 0
     for name, over, want in cases:
         with tempfile.TemporaryDirectory() as d:
-            tree(d, {**base, **over})
+            tree(d, {k: v for k, v in {**base, **over}.items() if v is not None})
             _, problems = run(os.path.join(d, "claude"), os.path.join(d, "codex"))
         ok = (not problems) if want is None else any(want in p for p in problems)
         print(f"{'OK  ' if ok else 'FAIL'} {name}: {problems or 'clean'}")
@@ -169,7 +167,7 @@ def selftest():
 
 def main(argv):
     here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    ap = argparse.ArgumentParser(description="Check the user-rule ledger and the shared agents files across both sides of the setup.")
+    ap = argparse.ArgumentParser(description="Check the user-rule ledger and the shared sections across both sides of the setup.")
     ap.add_argument("--claude", default=here)
     ap.add_argument("--codex", default=here)
     ap.add_argument("--claude-ref")

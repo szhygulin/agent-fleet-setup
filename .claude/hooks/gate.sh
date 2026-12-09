@@ -170,14 +170,8 @@ fi
 m "\bgit\b[^;|&]*${S}push\b[^;|&]*${S}((-f|--force)([^[:alnum:]=_-]|$)|\+[^[:space:]:]+)" \
   && sdeny "force push" "plain --force/-f and a +refspec both rewrite remote history. Use --force-with-lease on a feature branch."
 
-# ── 3. admin-bypass merge ───────────────────────────────────────────────────
-# The REST spelling matters beside the CLI one: `Bash(gh *)` is allowlisted, so it
-# would otherwise be both unprompted and ungated.
-if { m "\bgh\b[^;|&]*\bpr${S}+merge\b" && m "(^|$S)--admin\b"; } \
-   || { rest && m "$WRITE" && m "/pulls/[0-9]+/merge\b"; }; then
-  gated "$HOME/.claude/admin-merge-ok" "admin-bypass merge" \
-    "an --admin merge bypasses the branch's required checks and reviews."
-fi
+# ── 3. admin-bypass merge: no gate. The user's Merges grant is the ack for the
+# reviewer seat's --admin merges (user, 2026-12-09: "drop it").
 
 # ── 4. on-chain broadcast ───────────────────────────────────────────────────
 # The sink is a class, never a subcommand list: a command that spends a key or

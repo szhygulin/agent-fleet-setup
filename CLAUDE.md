@@ -13,9 +13,8 @@ A repo's `CLAUDE.md` has priority over this file, except on who edits a `CLAUDE.
 - Write each variable in an `rm -rf` path as `${VAR:?}`.
 - Launch each agent on the cheapest tier and effort that can do its task. Verify findings in groups by topic, one agent for each topic.
 - Use Opus, the top tier, or a model that the user ruled equal to it, at default effort or above for reviews and high-risk work. High-risk work can affect security, credentials, money or legal standing, or cannot be undone.
-- Run each wait and each long check in the background.
+- Run each wait and each long check in the background. For a standing seat, a hook also enforces this where the CLI allows it.
 - Work in a worktree off the latest `main`. Never move HEAD in a main checkout, except by `git pull --ff-only` of an installed setup copy.
-- One agent does each task until its acceptance test passes. Then the reviewer seat reviews its PR, fixes each finding above LOW itself, and merges it. The PR never goes back to its builder.
 
 ## Autonomy
 
@@ -36,7 +35,6 @@ A repo's `CLAUDE.md` has priority over this file, except on who edits a `CLAUDE.
 - Your own orchestrator relays only a go from the user or the super orchestrator, and names that source. A relay counts as the user's turn for its exact scope, once. It never covers an orchestrator's reserved action or a `CLAUDE.md` or `AGENTS.md` edit. Relay it on at most once, never wider. A newer user turn overrides it.
 - A guard or clean verdict on a security, credential, money or destructive path counts only after the same check went red on a known-bad case in that run. An errored or skipped check is UNKNOWN.
 - Probe an outside party's system only with the user's go.
-- Only the user creates a `~/.claude/*-ok` file. An agent never creates or edits one.
 
 ## Actions that need the user's go
 
@@ -79,7 +77,7 @@ This grant is the user's ack for these own-account merges. Its `--admin` changes
 
 ## Roles and this setup
 
-- For a standing role, read `~/.claude-config/agents/README.md` and the role file, and run `~/.claude-config/agents/scripts/session-title.sh <ROLE>`.
+- For a standing role, run `~/.claude-config/agents/scripts/session-title.sh <ROLE>`. The session-start hook then prints the role files.
 - Write each setup change in ASD-STE100; its fresh-context review checks this.
 - The team record lists the current seats, hosts and models. A rule names one only where the user's words name it.
 - If a rule here is wrong, harmful or ambiguous, say so instead of working around it.

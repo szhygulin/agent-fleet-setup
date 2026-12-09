@@ -91,7 +91,7 @@ A task agent is free. A subagent is free, but in Kimi the hook cannot tell a sub
 
 ## Other hooks
 
-- `.claude/hooks/gate.sh` stops actions that you cannot undo: a force push, an `--admin` merge, an on-chain broadcast, a privileged repo setting, a visibility change, and a session that gives itself the `ORCH` or `SUPER` role with no seat file. An `--admin` merge needs `~/.claude/admin-merge-ok`, and a broadcast needs `~/.claude/onchain-broadcast-ok`. Only the user makes these files. Each file is valid for 24 hours.
+- `.claude/hooks/gate.sh` stops actions that you cannot undo: a force push, an on-chain broadcast, a privileged repo setting, a visibility change, and a session that gives itself the `ORCH` or `SUPER` role with no seat file. A broadcast needs `~/.claude/onchain-broadcast-ok`. Only the user makes this file. It is valid for 24 hours.
 - `.claude/hooks/session-start.sh` restores the session's roles, stops orphan processes and shows deploy drift. It also runs `git fetch` in the checkout. **It deletes old session data:** each `~/.claude/projects/<dir>` that is 7 days old or older and whose recorded working directory no longer exists, with its `session-env` and `file-history` entries. Remove that block from the script if you want to keep those transcripts.
 
 ## Local files
@@ -120,7 +120,7 @@ python3 -I agents/scripts/tg_watch_test.py && python3 -I agents/scripts/tg_watch
 python3 -I agents/scripts/rule-parity.py --selftest && python3 -I agents/scripts/rule-parity.py
 ```
 
-Each `--selftest` makes sure that its suite can fail. `rule-parity.py` compares `agents/rules-ledger.tsv` with the rule files. The ledger rows in this repo are examples.
+Each `--selftest` makes sure that its suite can fail. `rule-parity.py` makes sure that the **Standing grants** section is the same in `CLAUDE.md` and `AGENTS.md`. If you keep a ledger of your user's rules at `agents/rules-ledger.tsv`, it also finds each ledger phrase in its file.
 
 ## Contribute
 

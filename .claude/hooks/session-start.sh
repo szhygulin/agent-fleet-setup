@@ -24,8 +24,8 @@ warn() { printf 'claude-cleanup: WARNING %s\n' "$1"; }
 # macOS ships neither timeout(1) nor gtimeout, and a bare `timeout` dies 127 and
 # no-ops its whole hook. Deliberately word-split at each call site.
 _to=""
-if   command -v timeout  >/dev/null 2>&1; then _to="timeout -k 3 15"
-elif command -v gtimeout >/dev/null 2>&1; then _to="gtimeout -k 3 15"; fi
+if   timeout  -k 1 5 true >/dev/null 2>&1; then _to="timeout -k 3 15"
+elif gtimeout -k 1 5 true >/dev/null 2>&1; then _to="gtimeout -k 3 15"; fi
 
 # Resolve the checkout the live config deploys from. Identity anchors on
 # ~/.claude/CLAUDE.md's symlink, never on this hook's own path: ~/.claude/hooks
