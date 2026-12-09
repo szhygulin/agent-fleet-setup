@@ -157,7 +157,7 @@ chk 0 "$(restate r9)" 'a session with no role gets no restatement'
 # Another code's project file, a non-.md path and a symlink are not printed.
 mkdir -p "$SCRATCH/cfg/agents" "$SCRATCH/proj/.claude"
 { printf 'CONTRACT-TEXT\n'; for i in $(seq 1 300); do printf 'contract filler line %s %s\n' "$i" "$(printf '%060d' 0)"; done; printf 'CONTRACT-END\n'; } > "$SCRATCH/cfg/agents/README.md"
-printf 'ORCH-ROLE-TEXT\n' > "$SCRATCH/cfg/agents/orchestrator.md"
+printf 'ORCH-ROLE-TEXT\n' > "$SCRATCH/cfg/agents/orchestrator.md"; printf 'CHECKS-ROLE-TEXT\n' > "$SCRATCH/cfg/agents/orchestrator-checks.md"
 printf 'REVIEWER-ROLE-TEXT\n' > "$SCRATCH/cfg/agents/reviewer.md"; printf 'SUPER-ROLE-TEXT\n' > "$SCRATCH/cfg/agents/super-orchestrator.md"
 printf 'ORCH-CHECK-TEXT\n' > "$SCRATCH/proj/check.md"; printf 'REVIEWER-NOTE-TEXT\n' > "$SCRATCH/proj/note.md"
 printf 'SECRET-TEXT\n' > "$SCRATCH/proj/secret.txt"; ln -sf "$SCRATCH/proj/secret.txt" "$SCRATCH/proj/link.md"
@@ -167,7 +167,7 @@ rolepart() { printf '{"session_id":"r4"}' | HOME="$SCRATCH" CLAUDE_CONFIG_DIR="$
 out=""; big=0
 for k in 1 2 3 4 5 6; do o=$(rolepart "$k"); [ "${#o}" -le 10000 ] || big=$((big + 1)); out="$out$o
 "; done
-for want in CONTRACT-TEXT CONTRACT-END ORCH-ROLE-TEXT ORCH-CHECK-TEXT; do
+for want in CONTRACT-TEXT CONTRACT-END ORCH-ROLE-TEXT CHECKS-ROLE-TEXT ORCH-CHECK-TEXT; do
   chk 1 "$(printf '%s\n' "$out" | grep -c "^$want\$")" "an ORCH session start prints $want once across its parts"
 done
 for not in REVIEWER-ROLE-TEXT REVIEWER-NOTE-TEXT SECRET-TEXT SUPER-ROLE-TEXT; do
@@ -176,9 +176,37 @@ done
 chk 0 "$big" 'every part stays under the 10,000-character hook cap'
 printf 'SUPER\n' > "$RM/r5"
 sup=$(for k in 1 2 3 4 5 6; do printf '{"session_id":"r5"}' | HOME="$SCRATCH" CLAUDE_CONFIG_DIR="$SCRATCH/cfg" CLAUDE_PROJECT_DIR="$SCRATCH/proj" bash "$PWD/role-files.sh" "$k" 2>/dev/null; done)
-for want in ORCH-ROLE-TEXT SUPER-ROLE-TEXT; do
+# SUPER runs the orchestrator checks, so it also gets the checks file and the project's ORCH files.
+for want in ORCH-ROLE-TEXT SUPER-ROLE-TEXT CHECKS-ROLE-TEXT ORCH-CHECK-TEXT; do
   chk 1 "$(printf '%s\n' "$sup" | grep -c "^$want\$")" "a SUPER session start prints $want once"
 done
+chk 0 "$(printf '%s\n' "$sup" | grep -c '^REVIEWER-NOTE-TEXT$')" "a SUPER session start does not print another code's project file"
+
+# The handoff file of the seat prints after the role files. A missing one gives
+# one warning line and the print goes on. An oversize one prints its newest part.
+# The last line tells the seat to re-arm its wake paths.
+all() { for k in 1 2 3 4 5 6; do rolepart "$k"; done; }
+o=$(all)
+chk 1 "$(printf '%s\n' "$o" | grep -c 'handoff file .*/cfg/handoff/ORCH.md of ORCH does not exist')" 'a missing handoff file gives one warning line'
+chk 1 "$(printf '%s\n' "$o" | grep -c '^CONTRACT-END$')" 'a missing handoff file does not stop the role files'
+chk 1 "$(printf '%s\n' "$o" | grep -v '^claude-roles:' | grep -v '^$' | tail -n 1 | grep -c 're-arm each wake path')" 'the last line tells the seat to re-arm its wake paths'
+mkdir -p "$SCRATCH/cfg/handoff"; printf 'HANDOFF-TEXT task #1\n' > "$SCRATCH/cfg/handoff/ORCH.md"
+o=$(all)
+chk 1 "$(printf '%s\n' "$o" | grep -c '^HANDOFF-TEXT task #1$')" 'the default handoff file is printed'
+le=$(printf '%s\n' "$o" | grep -n '^===== END role file' | tail -n 1 | cut -d: -f1)
+hb=$(printf '%s\n' "$o" | grep -n '^===== BEGIN handoff file' | head -n 1 | cut -d: -f1)
+chk 1 "$([ -n "$le" ] && [ -n "$hb" ] && [ "$hb" -gt "$le" ] && echo 1 || echo 0)" 'the handoff file prints after the role files'
+{ printf 'OLDEST-HANDOFF-LINE\n'; for i in $(seq 1 400); do printf 'handoff filler %s %s\n' "$i" "$(printf '%060d' 0)"; done; printf 'NEWEST-HANDOFF-LINE\n'; } > "$SCRATCH/proj/ho.md"
+printf 'ORCH %s\nHANDOFF-ORCH %s\n' "$SCRATCH/proj/check.md" "$SCRATCH/proj/ho.md" > "$SCRATCH/proj/.claude/role-files"
+o=$(all)
+chk 1 "$(printf '%s\n' "$o" | grep -c '^NEWEST-HANDOFF-LINE$')" 'an oversize handoff file prints its newest part'
+chk 0 "$(printf '%s\n' "$o" | grep -c '^OLDEST-HANDOFF-LINE$')" 'an oversize handoff file does not print its oldest part'
+chk 0 "$(printf '%s\n' "$o" | grep -c '^HANDOFF-TEXT')" 'a HANDOFF line in the list replaces the default handoff file'
+ln -sf "$SCRATCH/proj/ho.md" "$SCRATCH/proj/hl.md"; printf 'HANDOFF-ORCH %s\n' "$SCRATCH/proj/hl.md" > "$SCRATCH/proj/.claude/role-files"
+chk 0 "$(all | grep -c '^NEWEST-HANDOFF-LINE$')" 'a symlinked handoff file is refused'
+mkdir -p "$SCRATCH/out"; printf 'OUT-TEXT\n' > "$SCRATCH/out/o.md"; printf 'HANDOFF-ORCH %s\n' "$SCRATCH/out/o.md" > "$SCRATCH/proj/.claude/role-files"
+chk 0 "$(all | grep -c '^OUT-TEXT$')" 'a handoff file outside the project and the handoff directory is refused'
+printf 'ORCH %s\n' "$SCRATCH/proj/check.md" > "$SCRATCH/proj/.claude/role-files"
 chk 1 "$(printf '%s\n' "$out" | grep -c 'link.md is missing, a symlink')" 'a symlinked .md is refused with a warning'
 chk 1 "$([ "$(printf '%s\n' "$out" | grep -c '^claude-roles: role files, part ')" -ge 3 ] && echo 1 || echo 0)" 'the stream is split into several parts'
 chk 0 "$(printf '{"session_id":"r2"}' | HOME="$SCRATCH" CLAUDE_CONFIG_DIR="$SCRATCH/cfg" bash "$PWD/role-files.sh" 1 2>/dev/null | wc -c | tr -d ' ')" 'an entry that is not only role codes prints no role files'

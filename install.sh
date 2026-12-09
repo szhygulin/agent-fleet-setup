@@ -12,7 +12,9 @@
 #   - jq is on PATH;
 #   - each hook script is executable;
 #   - each script path that a registration file names exists;
-#   - each adapter refuses its known-bad fixture and allows its known-good one.
+#   - each adapter refuses its known-bad fixture and allows its known-good one;
+#   - each role-files adapter prints the role files for a seat, and nothing for
+#     a session with no role.
 set -u
 C=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
 H="$C/agents/hooks"
@@ -113,19 +115,41 @@ smoke() { # <cli> <adapter as registered>: refuse the first deny fixture, allow 
   rm -rf "${R:?}"
 }
 
-hook() { # <cli> <adapter> <registration file under HOME>
-  local a="$C/$2" r="$HOME/$3" p q found=""
-  [ -x "$a" ] && [ -x "$H/seat-guard.sh" ] || drift "hook $1: $2 or agents/hooks/seat-guard.sh is not executable"
-  [ -f "$r" ] || { drift "hook $1: $(rel "$r") is missing"; return; }
+registered() { # <cli> <adapter> <registration file under HOME>: set REG to the registered path of the adapter
+  local a="$C/$2" r="$HOME/$3" p q
+  REG=""
+  [ -f "$r" ] || { drift "hook $1: $(rel "$r") is missing"; return 1; }
   # A registration file in agents/hooks (a plugin) runs the adapter beside it.
-  case "$(real "$r")" in "$H"/*) found=$(dirname "$(real "$r")")/${a##*/} ;; esac
+  case "$(real "$r")" in "$H"/*) REG=$(dirname "$(real "$r")")/${a##*/} ;; esac
   for p in $(grep -oE '[$~/][A-Za-z0-9_./$~{}-]*\.(sh|py|js|mjs|ts)' "$r" 2>/dev/null | sort -u); do  # deliberate word-split
     q=${p/#\~\//$HOME/}; q=${q//\$\{HOME\}/$HOME}; q=${q//\$HOME/$HOME}
     [ -f "$q" ] || { drift "hook $1: $(rel "$r") names $p, which does not exist"; continue; }
-    [ "$(real "$q")" = "$(real "$a")" ] && found=$q
+    [ "$(real "$q")" = "$(real "$a")" ] && REG=$q
   done
-  [ -n "$found" ] && [ -f "$found" ] || { drift "hook $1: $(rel "$r") does not register $2"; return; }
-  smoke "$1" "$found"
+  [ -n "$REG" ] && [ -f "$REG" ] || { drift "hook $1: $(rel "$r") does not register $2"; return 1; }
+}
+
+hook() { # <cli> <adapter> <registration file under HOME>
+  [ -x "$C/$2" ] && [ -x "$H/seat-guard.sh" ] || drift "hook $1: $2 or agents/hooks/seat-guard.sh is not executable"
+  registered "$@" && smoke "$1" "$REG"
+}
+
+roles() { # <cli> <adapter> <registration file under HOME>: the role files print for a seat, and not for a task session
+  local R sid want out
+  [ -x "$C/$2" ] && [ -x "$H/role-files.sh" ] || drift "roles $1: $2 or agents/hooks/role-files.sh is not executable"
+  registered "$@" || return
+  R=$(mktemp -d "${TMPDIR:-/tmp}/rolesmoke.XXXXXX") || return; mkdir -p "$R/roles"; printf 'ORCH\n' > "$R/roles/smoke"
+  for sid in smoke smokenone; do
+    want=1; [ "$sid" = smokenone ] && want=0
+    out=$(jq -cn --arg s "$sid" '{hook_event_name: "SessionStart", source: "startup", session_id: $s, sessionID: $s, cwd: "", directory: ""}' \
+          | env -u AGENT_ROLE -u CLAUDE_PROJECT_DIR AGENT_BUS_DIR="$R" bash "$REG" 2>&1)
+    if [ "$want" = 1 ]; then
+      printf '%s' "$out" | grep -q 'BEGIN role file' || drift "roles $1: the smoke run of $REG printed no role file for a seat"
+    else
+      [ -z "$out" ] || drift "roles $1: the smoke run of $REG printed text for a session with no role"
+    fi
+  done
+  rm -rf "${R:?}"
 }
 
 run() {
@@ -151,6 +175,7 @@ run() {
       merge) merge "$C/$src" "$HOME/$dst" ;;
       unlink) unlink_old "$C/$src" "$HOME/$dst" ;;
       hook) [ "$CHECK" = 1 ] && hook "$cli" "$src" "$dst" ;;
+      roles) [ "$CHECK" = 1 ] && roles "$cli" "$src" "$dst" ;;
       none) [ "$CHECK" = 1 ] && echo "UNENFORCED $cli: $src $dst $rest" ;;
     esac
   done < "$H/install.manifest"

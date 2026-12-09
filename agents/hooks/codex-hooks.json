@@ -1,5 +1,5 @@
 {
-  "description": "Seat guard: the main loop of a standing seat can answer at all times.",
+  "description": "Seat guard: the main loop of a standing seat can answer at all times. Role files: a seat gets its role files and handoff file back at start, resume and compaction.",
   "hooks": {
     "PreToolUse": [
       {
@@ -9,6 +9,19 @@
             "type": "command",
             "command": "bash \"$HOME/.agent-config/agents/hooks/codex.sh\"",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.agent-config/agents/hooks/codex-roles.sh\"",
+            "timeout": 10,
+            "additionalContextLimit": 30000
           }
         ]
       }
