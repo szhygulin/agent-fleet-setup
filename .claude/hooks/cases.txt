@@ -221,26 +221,29 @@ git commit -m "session-start: restate agent-bus/roles after a compaction"
 
 # The seat guard (agents/hooks/claude.sh). The line is the whole PreToolUse
 # payload. In the main loop of a standing seat (seat1 ORCH, seat2 ISO, seat3
-# REVIEWER2+QA), an agent launch must run in the background, and a foreground
-# Bash timeout over 30 s (or no timeout: 120 s) is cut to 30000 ms. A subagent
-# (agent_id) and a task agent (task1) are free.
+# REVIEWER2+QA), an agent launch with run_in_background false is refused (no flag
+# runs in the background), and a foreground Bash call with a timeout over 30 s,
+# or no timeout (120 s), is refused. A subagent (agent_id) and a task agent
+# (task1) are free.
 === deny Seat agent-foreground
-{"session_id":"seat1","tool_name":"Agent","tool_input":{"description":"d","prompt":"p","subagent_type":"general-purpose"}}
-=== deny Seat agent-explicit-foreground
-{"session_id":"seat3","tool_name":"Agent","tool_input":{"prompt":"p","run_in_background":false}}
+{"session_id":"seat1","tool_name":"Agent","tool_input":{"description":"d","prompt":"p","subagent_type":"general-purpose","run_in_background":false}}
 === deny Seat task-old-name
-{"session_id":"seat2","tool_name":"Task","tool_input":{"prompt":"p"}}
+{"session_id":"seat2","tool_name":"Task","tool_input":{"prompt":"p","run_in_background":false}}
+=== deny Seat reviewer-foreground
+{"session_id":"seat3","tool_name":"Agent","tool_input":{"prompt":"p","run_in_background":false}}
+=== allow Seat agent-no-flag
+{"session_id":"seat3","tool_name":"Agent","tool_input":{"description":"d","prompt":"p"}}
 === allow Seat agent-background
 {"session_id":"seat1","tool_name":"Agent","tool_input":{"prompt":"p","run_in_background":true}}
 === allow Seat agent-inside-subagent
-{"session_id":"seat1","agent_id":"a1","agent_type":"general-purpose","tool_name":"Agent","tool_input":{"prompt":"p"}}
+{"session_id":"seat1","agent_id":"a1","agent_type":"general-purpose","tool_name":"Agent","tool_input":{"prompt":"p","run_in_background":false}}
 === allow Seat agent-task-agent
-{"session_id":"task1","tool_name":"Agent","tool_input":{"prompt":"p"}}
+{"session_id":"task1","tool_name":"Agent","tool_input":{"prompt":"p","run_in_background":false}}
 === allow Seat agent-no-role
-{"session_id":"nobody","tool_name":"Agent","tool_input":{"prompt":"p"}}
-=== cap Seat bash-31s
+{"session_id":"nobody","tool_name":"Agent","tool_input":{"prompt":"p","run_in_background":false}}
+=== deny Seat bash-31s
 {"session_id":"seat1","tool_name":"Bash","tool_input":{"command":"make test","timeout":31000}}
-=== cap Seat bash-no-timeout
+=== deny Seat bash-no-timeout
 {"session_id":"seat2","tool_name":"Bash","tool_input":{"command":"make test"}}
 === allow Seat bash-30s
 {"session_id":"seat1","tool_name":"Bash","tool_input":{"command":"make test","timeout":30000}}

@@ -1,6 +1,6 @@
 deny {"tool":"task","sessionID":"ses_smoke","parentID":null,"args":{"prompt":"p","subagent_type":"general"}}
 allow {"tool":"task","sessionID":"ses_smoke","parentID":null,"args":{"prompt":"p","background":true}}
 allow {"tool":"task","sessionID":"ses_child","parentID":"ses_smoke","args":{"prompt":"p"}}
-cap {"tool":"bash","sessionID":"ses_smoke","parentID":null,"args":{"command":"make","timeout":31000}}
-cap {"tool":"bash","sessionID":"ses_smoke","parentID":null,"args":{"command":"make"}}
+cap:30000 {"tool":"bash","sessionID":"ses_smoke","parentID":null,"args":{"command":"make","timeout":31000}}
+cap:30000 {"tool":"bash","sessionID":"ses_smoke","parentID":null,"args":{"command":"make"}}
 allow {"tool":"bash","sessionID":"ses_smoke","parentID":null,"args":{"command":"make","timeout":30000}}

@@ -38,6 +38,8 @@ backup() { # <file> <cp|mv>
 
 link() { # <source> <target>
   [ -L "$2" ] && [ "$(real "$2")" = "$(real "$1")" ] && return
+  # Never move the checkout itself (for example a clone at ~/.claude-config).
+  [ "$(real "$2")" = "$C" ] && { drift "$(rel "$2") is this checkout; clone it in a different directory"; return; }
   if [ "$CHECK" = 1 ]; then drift "link $(rel "$2") does not resolve to ${1#"$C"/} in $C"; return; fi
   mkdir -p "${2%/*}" || return
   if [ -e "$2" ] && [ ! -L "$2" ]; then backup "$2" mv || { drift "cannot back up $(rel "$2")"; return; }; fi
@@ -48,8 +50,9 @@ append() { # <block> <target>: the target must hold each line of the block
   local l miss=0 mark
   while IFS= read -r l; do [ -z "$l" ] || grep -qxF -- "$l" "$2" 2>/dev/null || miss=1; done < "$1"
   [ "$miss" = 0 ] && return
-  mark=$(grep -m1 . "$1")
-  if [ "$CHECK" = 1 ] || grep -qxF -- "$mark" "$2" 2>/dev/null; then
+  # A block that names the same adapter is an old block: never add a second one.
+  mark=$(grep -m1 -oE 'agents/hooks/[A-Za-z0-9_.-]+\.sh' "$1")
+  if [ "$CHECK" = 1 ] || { [ -n "$mark" ] && grep -qF -- "$mark" "$2" 2>/dev/null; }; then
     drift "$(rel "$2") does not hold the block ${1#"$C"/} (if an old block is there, edit it by hand)"; return
   fi
   mkdir -p "${2%/*}" || return
@@ -58,14 +61,18 @@ append() { # <block> <target>: the target must hold each line of the block
 }
 
 smoke() { # <cli> <adapter as registered>: refuse the first deny fixture, allow the first allow fixture
-  local v p out rc got
+  local v p out rc got R
+  # A temporary role map names the fixture sessions ORCH.
+  R=$(mktemp -d "${TMPDIR:-/tmp}/seatsmoke.XXXXXX") || return; mkdir -p "$R/roles"
+  printf 'ORCH\n' > "$R/roles/smoke"; printf 'ORCH\n' > "$R/roles/ses_smoke"
   for v in deny allow; do
     p=$(grep -m1 "^$v " "$H/fixtures/$1.txt" 2>/dev/null | cut -d' ' -f2-)
     [ -n "$p" ] || { drift "hook $1: no $v line in agents/hooks/fixtures/$1.txt"; continue; }
-    out=$(printf '%s' "$p" | AGENT_ROLE=ORCH AGENT_BUS_DIR=/nonexistent bash "$2" 2>&1); rc=$?
+    out=$(printf '%s' "$p" | env -u AGENT_ROLE AGENT_BUS_DIR="$R" bash "$2" 2>&1); rc=$?
     got=allow; { [ "$rc" = 2 ] || printf '%s' "$out" | grep -qE '"(deny|block)"'; } && got=deny
     [ "$got" = "$v" ] || drift "hook $1: the smoke run of $2 gave $got for the $v fixture"
   done
+  rm -rf "${R:?}"
 }
 
 hook() { # <cli> <adapter> <registration file under HOME>
@@ -85,6 +92,7 @@ hook() { # <cli> <adapter> <registration file under HOME>
 
 run() {
   local cli kind src dst rest seen=" " skip=" " s
+  [ -r "$H/install.manifest" ] || { drift "the manifest $H/install.manifest is not readable"; return; }
   while read -r cli kind src dst rest; do
     case "$cli" in ''|'#'*) continue ;; esac
     case "$seen" in *" $cli "*) ;; *)
@@ -108,7 +116,6 @@ run() {
 }
 
 command -v jq >/dev/null 2>&1 || drift "jq is not on PATH; each hook fails open without it"
-[ -f "$H/install.manifest" ] || { drift "no manifest at $H/install.manifest"; exit 1; }
 [ "$CHECK" = 1 ] || { run; CHECK=1; }
 run
 [ "$bad" = 0 ] && echo "install check: OK ($C)"

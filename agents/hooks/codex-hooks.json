@@ -1,5 +1,5 @@
 {
-  "description": "Seat guard: the main loop of a standing seat stays responsive.",
+  "description": "Seat guard: the main loop of a standing seat can answer at all times.",
   "hooks": {
     "PreToolUse": [
       {

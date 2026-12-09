@@ -4,8 +4,10 @@
 #   bash agents/hooks/test.sh             run them
 #   bash agents/hooks/test.sh --selftest  flip one expectation; expect exactly one FAIL
 #
-# 1. Each line of fixtures/<cli>.txt is "<deny|cap|allow> <payload JSON>". The
-#    adapter <cli>.sh gets the payload as a standing seat (AGENT_ROLE=ORCH).
+# 1. Each line of fixtures/<cli>.txt is "<deny|cap:<timeout>|allow> <payload JSON>",
+#    where <timeout> is the new timeout in the unit of the CLI. The
+#    adapter <cli>.sh gets the payload as a standing seat: seat() starts it as
+#    a seat starts its CLI (AGENT_ROLE=ORCH AGENT_ROLE_PID=$$ exec <cli>).
 #    The Claude adapter has its cases in .claude/hooks/cases.txt.
 # 2. install.sh in a temporary HOME: install, check green, delete one link,
 #    check red, put a file there, install again, check green, file backed up.
@@ -20,13 +22,16 @@ ok() { # <want> <got> <label>
   if [ "$1" = "$2" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); printf 'FAIL %s: want %s got %s\n' "$3" "$1" "$2"; fi
 }
 
+# seat <command>: run it under a fake seat CLI (python3, not a shell) whose PID is AGENT_ROLE_PID.
+seat() { AGENT_ROLE=ORCH AGENT_BUS_DIR="$T/none" python3 -c 'import os,subprocess,sys; os.environ["AGENT_ROLE_PID"]=str(os.getpid()); sys.exit(subprocess.run(sys.argv[1:]).returncode)' "$@"; }
+
 # The verdict of an adapter on one payload: deny (exit 2, or a deny or block
-# decision), cap (a changed timeout of 30000 ms), or allow (nothing).
+# decision), cap:<the new timeout> (updatedInput), or allow (nothing).
 verdict() { # <adapter> <payload>
   local out rc
-  out=$(printf '%s' "$2" | AGENT_ROLE=ORCH AGENT_BUS_DIR="$T/none" bash "$1" 2>/dev/null); rc=$?
+  out=$(printf '%s' "$2" | seat bash "$1" 2>/dev/null); rc=$?
   if [ "$rc" = 2 ] || printf '%s' "$out" | grep -qE '"(deny|block)"'; then echo deny
-  elif printf '%s' "$out" | grep -qE '"timeout(_ms)?": ?30000'; then echo cap
+  elif printf '%s' "$out" | grep -q '"updatedInput"'; then echo "cap:$(printf '%s' "$out" | jq -r '.hookSpecificOutput.updatedInput.timeout')"
   else echo allow; fi
 }
 
@@ -45,9 +50,20 @@ if [ "$SELF" = 1 ]; then
   echo "selftest BROKEN: want exactly 1 FAIL, got $fail"; exit 1
 fi
 
+# AGENT_ROLE marks a seat only when AGENT_ROLE_PID is one of the first 4
+# ancestors of the hook. A child CLI that gets AGENT_ROLE from a seat is free.
+p=$(grep -m1 '^deny ' fixtures/claude.txt | cut -d' ' -f2-)
+v() { grep -q '"deny"' && echo deny || echo allow; }
+ok allow "$(printf '%s' "$p" | env -u AGENT_ROLE_PID AGENT_ROLE=ORCH AGENT_BUS_DIR="$T/none" bash claude.sh | v)" 'AGENT_ROLE with no AGENT_ROLE_PID is not a seat'
+ok allow "$(printf '%s' "$p" | AGENT_ROLE=ORCH AGENT_ROLE_PID=1 AGENT_BUS_DIR="$T/none" bash claude.sh | v)" 'an AGENT_ROLE_PID that is not an ancestor is not a seat'
+ok deny "$(printf '%s' "$p" | seat bash claude.sh | v)" 'the hook of the seat CLI is in the seat'
+# A child task CLI that the seat starts from its tool shell (bash -c replaces itself).
+ok allow "$(printf '%s' "$p" | seat bash -c 'python3 -c "import subprocess,sys; sys.exit(subprocess.run([\"/bin/sh\", \"-c\", sys.argv[1]]).returncode)" "bash claude.sh"' | v)" 'the hook of a child CLI of the seat is not in the seat'
+
 # The Kilo plugin glue: it refuses a foreground task and cuts a bash timeout.
 if command -v node >/dev/null 2>&1; then
   r=$(AGENT_ROLE=ORCH AGENT_BUS_DIR="$T/none" node --input-type=module -e '
+    process.env.AGENT_ROLE_PID = String(process.pid)
     const SeatGuard = (await import(process.argv[1])).default.server
     const h = (await SeatGuard({ client: { session: { get: async () => ({ data: {} }) } } }))["tool.execute.before"]
     let v = "allow"; try { await h({ tool: "task", sessionID: "s" }, { args: { prompt: "p" } }) } catch { v = "deny" }
@@ -74,6 +90,19 @@ ok 1 "$(inst --check)" "the check is red after one link (${l#"$T"/}) is deleted"
 ok 0 "$(inst)" 'install again exits 0'
 ok 0 "$(inst --check)" 'the check after install again is green'
 ok 1 "$(find "$T/home/.agent-setup-backup" -type f -name "${l##*/}" 2>/dev/null | wc -l | tr -d ' ')" 'the plain file is in the backup directory'
+
+# A checkout at a link target (a clone at ~/.claude-config) is never moved.
+d=.claude-config; [ -f "$C/CLAUDE.md" ] || d=.agent-config
+mkdir -p "$T/h2/$d" && (cd "$C" && tar cf - --exclude .git .) | (cd "$T/h2/$d" && tar xf -)
+ok 1 "$(HOME="$T/h2" PATH="$T/bin:/usr/bin:/bin" bash "$T/h2/$d/install.sh" > "$T/log" 2>&1; echo $?)" "install from a checkout at ~/$d exits 1"
+ok 1 "$([ -f "$T/h2/$d/install.sh" ] && [ ! -L "$T/h2/$d" ] && echo 1)" "the checkout at ~/$d stays in place"
+
+# A Kimi config with an old seat-guard block (no marker line) gets no second block.
+if [ -f "$C/AGENTS.md" ]; then
+  mkdir -p "$T/h3/.kimi-code" && printf '[[hooks]]\nevent = "PreToolUse"\ncommand = "bash agents/hooks/kimi.sh"\n' > "$T/h3/.kimi-code/config.toml"
+  HOME="$T/h3" PATH="$T/bin:/usr/bin:/bin" bash "$C/install.sh" > "$T/log" 2>&1
+  ok 1 "$(grep -c 'agents/hooks/kimi.sh' "$T/h3/.kimi-code/config.toml")" 'an old Kimi block gets no second block'
+fi
 [ "$fail" = 0 ] || cat "$T/log"
 
 printf '%s passed, %s failed\n' "$pass" "$fail"

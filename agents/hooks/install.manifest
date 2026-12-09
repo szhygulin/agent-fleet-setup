@@ -26,13 +26,16 @@ codex  link   agents                         .codex/agents
 codex  link   skills/*                       .agents/skills/*
 codex  link   agents/hooks/codex-hooks.json  .codex/hooks.json
 codex  hook   agents/hooks/codex.sh          .codex/hooks.json
-codex  none   shell timeout: the hook payload holds only the command. The CLI ends each exec_command wait at 30 s or less (yield_time_ms).
+codex  none   shell timeout: the hook payload holds only the command. The CLI ends each exec_command wait at 30 s or less (yield_time_ms). A write_stdin poll runs no PreToolUse hook.
+codex  none   trust: Codex skips the hook until /hooks trusts it on this host.
 
 kimi   link   AGENTS.md                      .kimi-code/AGENTS.md
 kimi   link   .                              .agent-config
 kimi   link   skills/*                       .agents/skills/*
 kimi   append agents/hooks/kimi-hooks.toml   .kimi-code/config.toml
 kimi   hook   agents/hooks/kimi.sh           .kimi-code/config.toml
+kimi   none   AgentSwarm: the hook does not guard it, and it can wait for up to 2 h.
+kimi   none   WaitFor: the hook does not guard it.
 
 kilo   link   AGENTS.md                      .config/kilo/AGENTS.md
 kilo   link   .                              .agent-config
