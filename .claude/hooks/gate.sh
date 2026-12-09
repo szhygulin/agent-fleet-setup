@@ -133,7 +133,7 @@ esac
 # the seat is a ROOT-OWNED file, /etc/claude-orchestrator/<session id>, that
 # only the user's sudo writes (agents/scripts/orchestrator-seat.sh): every
 # session runs as the user's account, so nothing that account can write proves
-# the user asked. session-title.sh naming ORCH passes only for a session holding
+# the user asked. session-title.sh naming ORCH or SUPER passes only for a session holding
 # that file, an agent never runs the seat script's grant or revoke, and the role
 # map is written only by session-title.sh. Reads and `rm` of a stale role stay
 # allowed.
@@ -151,7 +151,7 @@ m "(>[>|]?$S*|(^|[;&|(])$S*(touch|truncate|tee|cp|mv|ln|install|rsync|dd|mkdir)(
   && sdeny "role-map write" "$BUSDENY"
 m "orchestrator-seat\.sh[^;|&]*[^A-Za-z0-9](grant|revoke)([^A-Za-z0-9]|$)" \
   && sdeny "orchestrator seat grant" "the orchestrator seat file is the user's to write, from their own terminal with sudo."
-if m "session-title\.sh[^;|&]*[^A-Za-z0-9]ORCH[0-9]*([^A-Za-z0-9]|$)"; then
+if m "session-title\.sh[^;|&]*[^A-Za-z0-9](ORCH|SUPER)[0-9]*([^A-Za-z0-9]|$)"; then
   SID=$(printf '%s' "$IN" | jq -r '.session_id // ""' 2>/dev/null)
   case "$SID" in ''|*[!A-Za-z0-9-]*) SID="" ;; esac
   # The directory must itself be root's and closed to group and other, or a hard

@@ -40,6 +40,11 @@ class Addressing(unittest.TestCase):
             self.assertFalse(w.is_addressed(t, SEAT, [], False), t)
             self.assertTrue(w.is_addressed(t, SEAT, [], True), t)
 
+    def test_4b_pm_alias(self):
+        # The old keyword pm= stays an alias of orchestrator= for one release.
+        self.assertTrue(w.is_addressed("every orchestrator: report", SEAT, [], pm=True))
+        self.assertFalse(w.is_addressed("every orchestrator: report", SEAT, [], pm=False))
+
     def test_5_is_own(self):
         for t in ["[Alpha DEV] applied", "  [alpha dev, session 1] applied", "[Alpha DEV, session 1] done"]:
             self.assertTrue(w.is_own(t, SEAT, []), t)
@@ -71,12 +76,12 @@ class Addressing(unittest.TestCase):
 
     def test_8_labelled_name_arrow_wakes_the_named_seat(self):
         # After a "[label]" the label already names the sender, so a leading "NAME →" names the addressee
-        # (two "[Iso ORCH] Lead ORCH → BLOCKED …" reports once never woke Lead ORCH).
-        for t in ["[Iso ORCH] Lead ORCH → BLOCKED #101, filter stop. x",
-                  "[Iso ORCH] Lead ORCH -> DONE #102: x"]:
-            self.assertTrue(w.is_addressed(t, "Lead ORCH", [], True), t)
+        # (two "[Iso ORCH] Top SUPER → BLOCKED …" reports once never woke Top SUPER).
+        for t in ["[Iso ORCH] Top SUPER → BLOCKED #101, filter stop. x",
+                  "[Iso ORCH] Top SUPER -> DONE #102: x"]:
+            self.assertTrue(w.is_addressed(t, "Top SUPER", [], True), t)
         # Without a label, "NAME →" is still the sender and does not wake that seat.
-        self.assertFalse(w.is_addressed("Lead ORCH → Alpha DEV: x", "Lead ORCH", [], True))
+        self.assertFalse(w.is_addressed("Top SUPER → Alpha DEV: x", "Top SUPER", [], True))
 
 
 def fake_msg(i, text, sender_id=7, fwd=None):
@@ -120,6 +125,15 @@ class Plumbing(unittest.TestCase):
                                "11-30 09:05 Owner (id 42) fwd: everyone: hi",
                                "11-30 09:05 Owner (id 7): Alpha DEV: please do X"])
         self.assertEqual(new, {1: 15})
+
+    def test_fetch_pm_alias(self):
+        # The old keyword pm= of fetch stays an alias of orchestrator= for one release.
+        msgs = [fake_msg(31, "every orchestrator: report")]
+        self.assertEqual(len(asyncio.run(w.fetch(FakeClient([msgs]), {1: 30}, SEAT, [], pm=True))[0]), 1)
+        self.assertEqual(asyncio.run(w.fetch(FakeClient([msgs]), {1: 30}, SEAT, [], pm=False))[0], [])
+
+    def test_fetch_has_a_docstring(self):
+        self.assertTrue(w.fetch.__doc__)
 
     def test_owner_message_wakes_unless_it_starts_with_a_label(self):
         msgs = [fake_msg(21, "ship it", sender_id=42), fake_msg(22, "ship it", sender_id=43),

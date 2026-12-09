@@ -2,7 +2,7 @@
 #
 # seat-guard.sh — the core of the seat guard. It is the same for each agent CLI.
 #
-# The rule: the main loop of a standing seat (ORCH, ISO, REVIEWER) must be able
+# The rule: the main loop of a standing seat (ORCH, SUPER, ISO, REVIEWER) must be able
 # to answer at all times. So:
 #   - a subagent launch must run in the background;
 #   - a foreground shell command, or a wait for an agent, can block for
@@ -49,7 +49,7 @@ fi
 case "$role" in *[!A-Za-z0-9+]*) role="" ;; esac
 seat=""
 for code in $(printf '%s' "$role" | tr 'a-z+' 'A-Z '); do   # deliberate word-split
-  case "$code" in ORCH|ORCH[0-9]*|ISO|ISO[0-9]*|REVIEWER|REVIEWER[0-9]*) seat=$code ;; esac
+  case "$code" in ORCH|ORCH[0-9]*|SUPER|SUPER[0-9]*|ISO|ISO[0-9]*|REVIEWER|REVIEWER[0-9]*) seat=$code ;; esac
 done
 [ -n "$seat" ] && [ "$sub" = false ] && [ "$bg" = false ] || exit 0
 

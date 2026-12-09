@@ -3,6 +3,9 @@
 #
 #   <cli> link   <source in the checkout> <target under $HOME>
 #   <cli> append <block in the checkout>  <file under $HOME that must hold it>
+#   <cli> seed   <file in the checkout>   <file under $HOME>: copied only when absent, never replaced
+#   <cli> merge  <hooks JSON in the checkout> <hooks JSON under $HOME>: ours added, the user's kept
+#   <cli> unlink <source in the checkout> <target under $HOME>: an old install's link, removed
 #   <cli> hook   <adapter in the checkout> <file under $HOME that registers it>
 #   <cli> none   <why a part of the rule has no hook>   (the check prints UNENFORCED)
 #
@@ -10,8 +13,9 @@
 # The first row of a CLI names its rules file: without that file in the
 # checkout, the installer skips all rows of the CLI. A source that ends in "/*"
 # links each entry of that directory into the target directory.
-# ASSUMED: a CLI other than Claude Code reads the role files at ~/.agent-config
-# (its own agents directory loads agent definitions).
+# A CLI other than Claude Code reads the role files at ~/.agent-config. Its own
+# agents directory (for Codex, ~/.codex/agents) holds the user's agent
+# definitions, and the installer leaves it alone.
 
 claude link   CLAUDE.md                      .claude/CLAUDE.md
 claude link   .                              .claude-config
@@ -21,10 +25,11 @@ claude link   skills/*                       .claude/skills/*
 claude hook   agents/hooks/claude.sh         .claude/settings.json
 
 codex  link   AGENTS.md                      .codex/AGENTS.md
-codex  link   codex/config.toml              .codex/config.toml
-codex  link   agents                         .codex/agents
+codex  seed   codex/config.toml              .codex/config.toml
+codex  unlink agents                         .codex/agents
+codex  link   .                              .agent-config
 codex  link   skills/*                       .agents/skills/*
-codex  link   agents/hooks/codex-hooks.json  .codex/hooks.json
+codex  merge  agents/hooks/codex-hooks.json  .codex/hooks.json
 codex  hook   agents/hooks/codex.sh          .codex/hooks.json
 codex  none   shell timeout: the hook payload holds only the command. The CLI ends each exec_command wait at 30 s or less (yield_time_ms). A write_stdin poll runs no PreToolUse hook.
 codex  none   trust: Codex skips the hook until /hooks trusts it on this host.

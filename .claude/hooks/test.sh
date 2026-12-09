@@ -22,9 +22,9 @@ SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/gatetest.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 mkdir -p "$SCRATCH/.claude" "$SCRATCH/bus/roles"
 # The seat guard's role map: seat1 is an orchestrator, seat2 an isolated
-# orchestrator, seat3 a reviewer, task1 a task agent.
+# orchestrator, seat3 a reviewer, seat4 a super orchestrator, task1 a task agent.
 printf 'ORCH\n' > "$SCRATCH/bus/roles/seat1"; printf 'ISO\n' > "$SCRATCH/bus/roles/seat2"
-printf 'REVIEWER2+QA\n' > "$SCRATCH/bus/roles/seat3"; printf 'QA\n' > "$SCRATCH/bus/roles/task1"
+printf 'REVIEWER2+QA\n' > "$SCRATCH/bus/roles/seat3"; printf 'QA\n' > "$SCRATCH/bus/roles/task1"; printf 'SUPER\n' > "$SCRATCH/bus/roles/seat4"
 
 verdict() { # <tool> <payload string> -> "deny" | "allow"
   local tool=$1 arg=$2 payload out
@@ -121,8 +121,8 @@ rm -f "$SCRATCH/.claude/admin-merge-ok"
 # The orchestrator seat: session-title.sh names ORCH only for a session whose seat file
 # exists AND is root-owned. /etc/hosts stands in for a root-owned seat — a test
 # cannot create one — so the session id "hosts" under /etc is the granted case.
-orch() { # <seat dir> <session id>
-  jq -n --arg s "$2" '{session_id:$s,tool_name:"Bash",tool_input:{command:"session-title.sh ORCH"}}' \
+orch() { # <seat dir> <session id> [role code, ORCH by default]
+  jq -n --arg s "$2" --arg r "${3:-ORCH}" '{session_id:$s,tool_name:"Bash",tool_input:{command:("session-title.sh " + $r)}}' \
     | HOME="$SCRATCH" CLAUDE_ORCHESTRATOR_SEAT_DIR="$1" bash "$GATE" 2>/dev/null | grep -q '"deny"' && echo deny || echo allow; }
 chk() { # <want> <got> <label>
   if [ "$1" = "$2" ]; then printf 'chk OK   %s\n' "$3"; else printf 'chk FAIL %s: want %s got %s\n' "$3" "$1" "$2"; fail=$((fail + 1)); fi
@@ -132,6 +132,8 @@ chk deny  "$(orch "$SCRATCH/seats" s2)" 'no seat file: denied'
 [ "$(id -u)" = 0 ] || chk deny "$(orch "$SCRATCH/seats" s1)" 'a seat file the user account wrote: denied'
 chk allow "$(orch /etc hosts)"          'a root-owned seat file: allowed'
 chk deny  "$(orch /etc nosuchseat)"     "another session's seat does not carry"
+chk deny  "$(orch "$SCRATCH/seats" s2 SUPER)" 'SUPER with no seat file: denied'
+chk allow "$(orch /etc hosts SUPER)"          'SUPER with a root-owned seat file: allowed'
 if [ "$(id -u)" != 0 ] && ln /etc/hosts "$SCRATCH/seats/h1" 2>/dev/null; then
   chk deny "$(orch "$SCRATCH/seats" h1)" 'a hard link to a root-owned file in a user directory: denied'
 fi
@@ -156,7 +158,7 @@ chk 0 "$(restate r9)" 'a session with no role gets no restatement'
 mkdir -p "$SCRATCH/cfg/agents" "$SCRATCH/proj/.claude"
 { printf 'CONTRACT-TEXT\n'; for i in $(seq 1 300); do printf 'contract filler line %s %s\n' "$i" "$(printf '%060d' 0)"; done; printf 'CONTRACT-END\n'; } > "$SCRATCH/cfg/agents/README.md"
 printf 'ORCH-ROLE-TEXT\n' > "$SCRATCH/cfg/agents/orchestrator.md"
-printf 'REVIEWER-ROLE-TEXT\n' > "$SCRATCH/cfg/agents/reviewer.md"
+printf 'REVIEWER-ROLE-TEXT\n' > "$SCRATCH/cfg/agents/reviewer.md"; printf 'SUPER-ROLE-TEXT\n' > "$SCRATCH/cfg/agents/super-orchestrator.md"
 printf 'ORCH-CHECK-TEXT\n' > "$SCRATCH/proj/check.md"; printf 'REVIEWER-NOTE-TEXT\n' > "$SCRATCH/proj/note.md"
 printf 'SECRET-TEXT\n' > "$SCRATCH/proj/secret.txt"; ln -sf "$SCRATCH/proj/secret.txt" "$SCRATCH/proj/link.md"
 printf '# comment\nORCH %s\nREVIEWER %s\nORCH %s\norch %s\n' "$SCRATCH/proj/check.md" "$SCRATCH/proj/note.md" "$SCRATCH/proj/secret.txt" "$SCRATCH/proj/link.md" > "$SCRATCH/proj/.claude/role-files"
@@ -168,10 +170,15 @@ for k in 1 2 3 4 5 6; do o=$(rolepart "$k"); [ "${#o}" -le 10000 ] || big=$((big
 for want in CONTRACT-TEXT CONTRACT-END ORCH-ROLE-TEXT ORCH-CHECK-TEXT; do
   chk 1 "$(printf '%s\n' "$out" | grep -c "^$want\$")" "an ORCH session start prints $want once across its parts"
 done
-for not in REVIEWER-ROLE-TEXT REVIEWER-NOTE-TEXT SECRET-TEXT; do
+for not in REVIEWER-ROLE-TEXT REVIEWER-NOTE-TEXT SECRET-TEXT SUPER-ROLE-TEXT; do
   chk 0 "$(printf '%s\n' "$out" | grep -c "^$not\$")" "an ORCH session start does not print $not"
 done
 chk 0 "$big" 'every part stays under the 10,000-character hook cap'
+printf 'SUPER\n' > "$RM/r5"
+sup=$(for k in 1 2 3 4 5 6; do printf '{"session_id":"r5"}' | HOME="$SCRATCH" CLAUDE_CONFIG_DIR="$SCRATCH/cfg" CLAUDE_PROJECT_DIR="$SCRATCH/proj" bash "$PWD/role-files.sh" "$k" 2>/dev/null; done)
+for want in ORCH-ROLE-TEXT SUPER-ROLE-TEXT; do
+  chk 1 "$(printf '%s\n' "$sup" | grep -c "^$want\$")" "a SUPER session start prints $want once"
+done
 chk 1 "$(printf '%s\n' "$out" | grep -c 'link.md is missing, a symlink')" 'a symlinked .md is refused with a warning'
 chk 1 "$([ "$(printf '%s\n' "$out" | grep -c '^claude-roles: role files, part ')" -ge 3 ] && echo 1 || echo 0)" 'the stream is split into several parts'
 chk 0 "$(printf '{"session_id":"r2"}' | HOME="$SCRATCH" CLAUDE_CONFIG_DIR="$SCRATCH/cfg" bash "$PWD/role-files.sh" 1 2>/dev/null | wc -c | tr -d ' ')" 'an entry that is not only role codes prints no role files'

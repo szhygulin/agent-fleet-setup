@@ -1,6 +1,6 @@
 # Orchestrator checks
 
-The lead orchestrator runs these checks while a goal is open, with the facts of the project file that `.claude/role-files` lists for the orchestrator.
+The super orchestrator runs these checks while a goal is open, with the facts of the project file that `.claude/role-files` lists for the orchestrator.
 
 ## Schedule
 
