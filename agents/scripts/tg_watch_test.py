@@ -40,6 +40,11 @@ class Addressing(unittest.TestCase):
             self.assertFalse(w.is_addressed(t, SEAT, [], False), t)
             self.assertTrue(w.is_addressed(t, SEAT, [], True), t)
 
+    def test_4b_pm_alias(self):
+        # The old keyword pm= stays an alias of orchestrator= for one release.
+        self.assertTrue(w.is_addressed("every orchestrator: report", SEAT, [], pm=True))
+        self.assertFalse(w.is_addressed("every orchestrator: report", SEAT, [], pm=False))
+
     def test_5_is_own(self):
         for t in ["[Alpha DEV] applied", "  [alpha dev, session 1] applied", "[Alpha DEV, session 1] done"]:
             self.assertTrue(w.is_own(t, SEAT, []), t)

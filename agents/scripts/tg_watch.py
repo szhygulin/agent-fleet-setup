@@ -46,7 +46,9 @@ def head(text):
     return re.split(r"\bcc\b", t, maxsplit=1, flags=re.I)[0]
 
 
-def is_addressed(text, seat, aliases, orchestrator):
+def is_addressed(text, seat, aliases, orchestrator=False, pm=None):
+    if pm is not None:  # the old name, kept for one release so that local bridges keep working
+        orchestrator = pm
     names = [seat, *aliases, *BROADCAST, *(ORCHESTRATOR_BROADCAST if orchestrator else [])]
     pats = (r"(?<![\w-])" + r"\s+".join(map(re.escape, n.split())) + r"(?![\w-])" for n in names if n.strip())
     h = head(text)
@@ -91,7 +93,9 @@ def save_state(path, offsets):
     os.replace(tmp, path)
 
 
-async def fetch(c, offsets, seat, aliases, orchestrator, owners=()):
+async def fetch(c, offsets, seat, aliases, orchestrator=False, owners=(), pm=None):
+    if pm is not None:  # the old name, kept for one release
+        orchestrator = pm
     """Return (lines, new offsets). Offsets advance over every message, shown or not."""
     new, out = dict(offsets), []
     for chat, off in offsets.items():

@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$HOME/.codex/agents/hooks/codex.sh\"",
+            "command": "bash \"$HOME/.agent-config/agents/hooks/codex.sh\"",
             "timeout": 10
           }
         ]

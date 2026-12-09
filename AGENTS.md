@@ -80,7 +80,7 @@ This grant is the user's ack for these own-account merges. Its `--admin` changes
 ## Roles and this setup
 
 - Read test-host names in `~/.codex/private/test-servers.md`, and never commit them.
-- For a role, and after every compaction, re-read `agents/README.md`, the role's file and the project's listed role files before the next action.
+- For a role, and after every compaction, re-read `~/.agent-config/agents/README.md`, the role's file in `~/.agent-config/agents/` and the project's listed role files before the next action.
 - Write each setup change in ASD-STE100; its fresh-context review checks this.
 - The team record lists the current seats, hosts and models. A rule names one only where the user's words name it.
 - If a rule here is wrong, harmful or ambiguous, say so instead of working around it.

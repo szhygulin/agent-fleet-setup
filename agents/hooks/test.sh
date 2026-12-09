@@ -103,6 +103,24 @@ if [ -f "$C/AGENTS.md" ]; then
   HOME="$T/h3" PATH="$T/bin:/usr/bin:/bin" bash "$C/install.sh" > "$T/log" 2>&1
   ok 1 "$(grep -c 'agents/hooks/kimi.sh' "$T/h3/.kimi-code/config.toml")" 'an old Kimi block gets no second block'
 fi
+# The user's own Codex files: a private config.toml, agents/*.toml and a hooks.json
+# with its own SessionStart hook. Install keeps each one, and the check stays green.
+if [ -f "$C/AGENTS.md" ]; then
+  U="$T/h4"; mkdir -p "$U/.codex/agents"
+  printf 'model = "mine"\n' > "$U/.codex/config.toml"; printf 'name = "mine"\n' > "$U/.codex/agents/mine.toml"
+  printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"bash /bin/true mine.sh"}]}]}}\n' > "$U/.codex/hooks.json"
+  i4() { HOME="$U" PATH="$T/bin:/usr/bin:/bin" bash "$C/install.sh" "$@" > "$T/log" 2>&1; echo $?; }
+  ok 0 "$(i4)" "install over the user's own Codex files exits 0"
+  ok 'model = "mine"' "$([ -L "$U/.codex/config.toml" ] && echo link || cat "$U/.codex/config.toml")" "the user's config.toml stays in place"
+  ok 1 "$([ ! -L "$U/.codex/agents" ] && [ -f "$U/.codex/agents/mine.toml" ] && echo 1)" "the user's agents/*.toml stays visible"
+  ok 1 "$(jq '[.hooks.SessionStart[]?.hooks[].command] | map(select(test("mine.sh"))) | length' "$U/.codex/hooks.json" 2>/dev/null)" "the user's SessionStart hook stays registered"
+  ok 1 "$(jq '[.hooks.PreToolUse[]?.hooks[].command] | map(select(test("codex.sh"))) | length' "$U/.codex/hooks.json" 2>/dev/null)" 'the seat guard is registered beside it'
+  ok 0 "$(i4 --check)" "the check is green with the user's own files in place"
+  ok 0 "$(i4)" 'install again exits 0'
+  ok 1 "$(jq '[.hooks.PreToolUse[]?.hooks[].command] | map(select(test("codex.sh"))) | length' "$U/.codex/hooks.json" 2>/dev/null)" 'install again adds no second guard'
+  jq 'del(.hooks.PreToolUse)' "$U/.codex/hooks.json" > "$T/hj" && cp "$T/hj" "$U/.codex/hooks.json"
+  ok 1 "$(i4 --check)" 'the check is red when the guard is not registered'
+fi
 [ "$fail" = 0 ] || cat "$T/log"
 
 printf '%s passed, %s failed\n' "$pass" "$fail"
