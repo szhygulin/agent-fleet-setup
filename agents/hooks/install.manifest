@@ -7,6 +7,7 @@
 #   <cli> merge  <hooks JSON in the checkout> <hooks JSON under $HOME>: ours added, the user's kept
 #   <cli> unlink <source in the checkout> <target under $HOME>: an old install's link, removed
 #   <cli> hook   <adapter in the checkout> <file under $HOME that registers it>
+#   <cli> roles  <role-files adapter in the checkout> <file under $HOME that registers it>
 #   <cli> none   <why a part of the rule has no hook>   (the check prints UNENFORCED)
 #
 # A row applies only when <cli> is on PATH and its source is in the checkout.
@@ -23,6 +24,7 @@ claude link   .claude/hooks                  .claude/hooks
 claude link   .claude/settings.json          .claude/settings.json
 claude link   skills/*                       .claude/skills/*
 claude hook   agents/hooks/claude.sh         .claude/settings.json
+claude roles  .claude/hooks/role-files.sh    .claude/settings.json
 
 codex  link   AGENTS.md                      .codex/AGENTS.md
 codex  seed   codex/config.toml              .codex/config.toml
@@ -31,6 +33,7 @@ codex  link   .                              .agent-config
 codex  link   skills/*                       .agents/skills/*
 codex  merge  agents/hooks/codex-hooks.json  .codex/hooks.json
 codex  hook   agents/hooks/codex.sh          .codex/hooks.json
+codex  roles  agents/hooks/codex-roles.sh    .codex/hooks.json
 codex  none   shell timeout: the hook payload holds only the command. The CLI ends each exec_command wait at 30 s or less (yield_time_ms). A write_stdin poll runs no PreToolUse hook.
 codex  none   trust: Codex skips the hook until /hooks trusts it on this host.
 
@@ -39,11 +42,16 @@ kimi   link   .                              .agent-config
 kimi   link   skills/*                       .agents/skills/*
 kimi   append agents/hooks/kimi-hooks.toml   .kimi-code/config.toml
 kimi   hook   agents/hooks/kimi.sh           .kimi-code/config.toml
+kimi   append agents/hooks/kimi-roles-hooks.toml .kimi-code/config.toml
+kimi   roles  agents/hooks/kimi-roles.sh     .kimi-code/config.toml
 kimi   none   AgentSwarm: the hook does not guard it, and it can wait for up to 2 h.
 kimi   none   WaitFor: the hook does not guard it.
+kimi   none   compaction: PostCompact output does not reach the model. The role files come back at the next user prompt (UserPromptSubmit), not in the turn that compacted. A transparent reload runs no SessionStart.
 
 kilo   link   AGENTS.md                      .config/kilo/AGENTS.md
 kilo   link   .                              .agent-config
 kilo   link   skills/*                       .agents/skills/*
 kilo   link   agents/hooks/kilo-plugin.js    .config/kilo/plugin/seat-guard.js
 kilo   hook   agents/hooks/kilo.sh           .config/kilo/plugin/seat-guard.js
+kilo   link   agents/hooks/kilo-roles-plugin.js .config/kilo/plugin/role-files.js
+kilo   roles  agents/hooks/kilo-roles.sh     .config/kilo/plugin/role-files.js

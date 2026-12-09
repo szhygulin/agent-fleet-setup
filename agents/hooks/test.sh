@@ -74,6 +74,52 @@ else
   echo 'SKIP kilo-plugin.js: node is not on PATH'
 fi
 
+# The role-files adapters print the role files of a seat (role-files.sh), and
+# nothing for a session with no role. The role is read as the seat guard reads it.
+B="$T/bus"; mkdir -p "$B/roles"; printf 'ORCH\n' > "$B/roles/rs"; printf 'QA\n' > "$B/roles/rq"  # rn has no entry
+has() { grep -c "$1" | tr -d ' '; }
+cx() { printf '{"session_id":"%s","cwd":"","hook_event_name":"SessionStart","source":"compact"}' "$1" | env -u AGENT_ROLE AGENT_BUS_DIR="$B" bash codex-roles.sh; }
+ok 1 "$(cx rs | jq -r '.hookSpecificOutput.additionalContext' | has 'BEGIN role file .*orchestrator-checks.md')" 'codex-roles.sh: an ORCH seat gets orchestrator-checks.md'
+ok SessionStart "$(cx rs | jq -r '.hookSpecificOutput.hookEventName')" 'codex-roles.sh: the output is SessionStart additionalContext'
+ok 0 "$(cx rn | wc -c | tr -d ' ')" 'codex-roles.sh: a session with no role gets nothing'
+ok 0 "$(cx rq | wc -c | tr -d ' ')" 'codex-roles.sh: a task role (QA) gets nothing'
+ok 1 "$(jq '[.hooks.SessionStart[] | select(.matcher | test("compact")) | .hooks[] | select(.command | test("codex-roles.sh")) | select(.additionalContextLimit > 2500)] | length' codex-hooks.json)" 'codex-hooks.json: SessionStart runs codex-roles.sh after a compaction, over the default limit'
+km() { printf '{"hook_event_name":"%s","session_id":"%s","cwd":""}' "$1" "$2" | env -u AGENT_ROLE AGENT_BUS_DIR="$B" bash kimi-roles.sh | jq -r '.hookSpecificOutput.additionalContext // empty' | has 'BEGIN role file .*agents/README.md'; }
+ok 1 "$(km SessionStart rs)" 'kimi-roles.sh: SessionStart prints the role files'
+ok 0 "$(km UserPromptSubmit rs)" 'kimi-roles.sh: a prompt with no compaction before it prints nothing'
+ok 0 "$(km PostCompact rs)" 'kimi-roles.sh: PostCompact prints nothing'
+ok 1 "$(km UserPromptSubmit rs)" 'kimi-roles.sh: the first prompt after a compaction prints the role files'
+ok 0 "$(km UserPromptSubmit rs)" 'kimi-roles.sh: the second prompt after it prints nothing'
+km PostCompact rs >/dev/null; km SessionStart rs >/dev/null
+ok 0 "$(km UserPromptSubmit rs)" 'kimi-roles.sh: a SessionStart after a compaction clears the mark, so the next prompt prints nothing'
+km PostCompact rn >/dev/null
+ok 0 "$(km UserPromptSubmit rn)" 'kimi-roles.sh: a session with no role gets nothing after a compaction'
+# The env marker: the hook of the seat CLI prints, a child CLI of the seat does not.
+ok 1 "$(printf '{"session_id":"none","cwd":""}' | seat bash codex-roles.sh | has 'orchestrator-checks.md')" 'codex-roles.sh: AGENT_ROLE of the seat CLI counts'
+ok 0 "$(printf '{"session_id":"none","cwd":""}' | env -u AGENT_ROLE_PID AGENT_ROLE=ORCH AGENT_BUS_DIR="$T/none" bash codex-roles.sh | wc -c | tr -d ' ')" 'codex-roles.sh: AGENT_ROLE with no AGENT_ROLE_PID is not a seat'
+if command -v node >/dev/null 2>&1; then
+  r=$(env -u AGENT_ROLE AGENT_BUS_DIR="$B" node --input-type=module -e '
+    const RF = (await import(process.argv[1])).default.server
+    const h = (await RF({ directory: "" }))["experimental.chat.system.transform"]
+    const a = { system: ["base"] }; await h({ sessionID: "rs" }, a)
+    const b = { system: ["base"] }; await h({ sessionID: "rn" }, b)
+    console.log(a.system.length, /orchestrator-checks\.md/.test(a.system[1] ?? ""), b.system.length)' "$H/kilo-roles-plugin.js" 2>&1)
+  ok "2 true 1" "$r" 'kilo-roles-plugin.js: a seat gets the role files in its system prompt, a session with no role does not'
+  # The re-arm line comes in the first request and in the first request after a compaction, not in each request.
+  r=$(env -u AGENT_ROLE AGENT_BUS_DIR="$B" node --input-type=module -e '
+    const p = await (await import(process.argv[1])).default.server({ directory: "" })
+    const h = p["experimental.chat.system.transform"]
+    const req = async () => { const o = { system: [] }; await h({ sessionID: "rs" }, o); const t = o.system[0] ?? ""
+      return (/BEGIN role file/.test(t) ? "F" : "-") + (/before other work, re-arm each wake path/.test(t) ? "R" : "-") }
+    const out = [await req(), await req()]
+    await p.event({ event: { type: "session.compacted", properties: { sessionID: "rs" } } })
+    out.push(await req(), await req())
+    console.log(out.join(" "))' "$H/kilo-roles-plugin.js" 2>&1)
+  ok "FR F- FR F-" "$r" 'kilo-roles-plugin.js: the re-arm line only in the first request after a start or a compaction'
+else
+  echo 'SKIP kilo-roles-plugin.js: node is not on PATH'
+fi
+
 # install.sh in a temporary HOME, with a stub for each CLI of the manifest.
 mkdir -p "$T/bin" "$T/home"
 for c in $(awk '!/^#/ && NF { print $1 }' install.manifest | sort -u); do
@@ -115,11 +161,16 @@ if [ -f "$C/AGENTS.md" ]; then
   ok 1 "$([ ! -L "$U/.codex/agents" ] && [ -f "$U/.codex/agents/mine.toml" ] && echo 1)" "the user's agents/*.toml stays visible"
   ok 1 "$(jq '[.hooks.SessionStart[]?.hooks[].command] | map(select(test("mine.sh"))) | length' "$U/.codex/hooks.json" 2>/dev/null)" "the user's SessionStart hook stays registered"
   ok 1 "$(jq '[.hooks.PreToolUse[]?.hooks[].command] | map(select(test("codex.sh"))) | length' "$U/.codex/hooks.json" 2>/dev/null)" 'the seat guard is registered beside it'
+  ok 1 "$(jq '[.hooks.SessionStart[]?.hooks[].command] | map(select(test("codex-roles.sh"))) | length' "$U/.codex/hooks.json" 2>/dev/null)" 'the role-files hook is registered beside the user SessionStart hook'
   ok 0 "$(i4 --check)" "the check is green with the user's own files in place"
   ok 0 "$(i4)" 'install again exits 0'
   ok 1 "$(jq '[.hooks.PreToolUse[]?.hooks[].command] | map(select(test("codex.sh"))) | length' "$U/.codex/hooks.json" 2>/dev/null)" 'install again adds no second guard'
   jq 'del(.hooks.PreToolUse)' "$U/.codex/hooks.json" > "$T/hj" && cp "$T/hj" "$U/.codex/hooks.json"
   ok 1 "$(i4 --check)" 'the check is red when the guard is not registered'
+  ok 0 "$(i4)" 'install again puts the guard back'
+  jq '.hooks.SessionStart |= map(select([.hooks[].command] | map(test("codex-roles.sh")) | any | not))' "$U/.codex/hooks.json" > "$T/hj" && cp "$T/hj" "$U/.codex/hooks.json"
+  ok 1 "$(i4 --check)" 'the check is red when the role-files hook is not registered'
+  ok 1 "$(grep -c 'does not register agents/hooks/codex-roles.sh' "$T/log")" 'the check names the missing role-files hook'
 fi
 # A hooks.json that links to the user's own file stays a link, and the merge goes into that file.
 # A hooks.json that is not JSON is kept, with no temporary file left. A config.toml that an old

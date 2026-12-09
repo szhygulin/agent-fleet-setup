@@ -1,0 +1,17 @@
+
+# role-files: install.sh adds this block (agents/hooks/install.manifest).
+[[hooks]]
+event = "SessionStart"
+matcher = "startup|resume"
+command = 'bash "$HOME/.agent-config/agents/hooks/kimi-roles.sh"'
+timeout = 10
+
+[[hooks]]
+event = "PostCompact"
+command = 'bash "$HOME/.agent-config/agents/hooks/kimi-roles.sh"'
+timeout = 10
+
+[[hooks]]
+event = "UserPromptSubmit"
+command = 'bash "$HOME/.agent-config/agents/hooks/kimi-roles.sh"'
+timeout = 10
