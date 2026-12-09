@@ -25,7 +25,7 @@ At each fleet post to you and each report, do only steps 2 and 6.
 For each standing seat in the team record, read its last fleet post and GitHub comment.
 
 - A seat with no open task, or with an unanswered `BLOCKED: no task`, is idle. Answer it with a task. Never report an idle seat as fine.
-- A seat with an open task and no post or GitHub change for 30 minutes is stalled. Send it one ask on its issue. Put a second stall on the user list.
+- A seat with an open task and no post or GitHub change for 30 minutes is stalled. Send it one ask on its issue. If it is still stalled at the next idle check, stop the task in that seat, record what you saw on its issue, and give the task again once from its issue state. Put a second stall on the user list.
 - In the project log, write one line: each seat's state and what you assigned.
 
 ## Before each brief

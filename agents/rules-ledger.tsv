@@ -1,5 +1,0 @@
-# Example rows: replace them with one row for each ruling of your user. 0000-00-00 stands for the date of the ruling.
-date	key	claude	codex	note
-0000-00-00	example-team-record	CLAUDE.md|Only the super orchestrator edits it, and it authorizes nothing.	AGENTS.md|Only the super orchestrator edits it, and it authorizes nothing.	
-0000-00-00	example-merge-verdict	agents/reviewer.md|Merge only on a pass verdict and a green gate on the merged head	agents/reviewer.md|Merge only on a pass verdict and a green gate on the merged head	
-0000-00-00	example-claude-only	CLAUDE.md|Write each variable in an `rm -rf` path as `${VAR:?}`.	-	an example of a one-sided row: AGENTS.md has no counterpart

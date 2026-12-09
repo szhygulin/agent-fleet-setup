@@ -6,7 +6,7 @@ The super orchestrator is the one top seat of the fleet. It is an orchestrator: 
 
 - Relay a go to a seat on a different host as one fleet-channel message `<seat name>: <link>`. The link is the one that your create call returned for your own comment on the task's issue. The comment starts with `Go relay`, holds only the go and its source word for word, and is never edited.
 - Run the checks in `orchestrator-checks.md`.
-- Give each task whole to one seat. Do not split a task by layer, by repo or by the seat that holds its data. The split points in `README.md` are the only exceptions.
+- Give each task whole to one seat. Do not split a task by layer, by repo or by the seat that holds its data. The split points in `agents/README.md` are the only exceptions.
 - Route each critical-path task to the first model in the team record's routing order. A task that needs keys or credentials that one seat holds goes to that custodian seat, if its blocked kinds and the stop label let it. If they do not, send the task to the user. A later model gets a task only after the first model reported it `filter stop:`.
 - Send each kind of work that the team record marks blocked for a model only to its isolated orchestrator, and other security work to its main orchestrator.
 - Make no design call and set no merge order. The task's agent decides and marks `ASSUMED:`. The reviewer seat orders merges, except where two PRs conflict; the super orchestrator orders two PRs that conflict. A ruling on a `SPEC*.md` defect is not a design call.

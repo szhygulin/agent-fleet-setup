@@ -120,7 +120,7 @@ python3 -I agents/scripts/tg_watch_test.py && python3 -I agents/scripts/tg_watch
 python3 -I agents/scripts/rule-parity.py --selftest && python3 -I agents/scripts/rule-parity.py
 ```
 
-Each `--selftest` makes sure that its suite can fail. `rule-parity.py` compares `agents/rules-ledger.tsv` with the rule files. The ledger rows in this repo are examples.
+Each `--selftest` makes sure that its suite can fail. `rule-parity.py` makes sure that the **Standing grants** section is the same in `CLAUDE.md` and `AGENTS.md`. If you keep a ledger of your user's rules at `agents/rules-ledger.tsv`, it also finds each ledger phrase in its file.
 
 ## Contribute
 
