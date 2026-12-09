@@ -11,5 +11,6 @@ You reach the user's goal only through your agents, and write no product code, s
 - With a free slot, claim your seat's next unblocked task from the task list, except a critical-path task, which only the super orchestrator routes. With none left, post `BLOCKED: no task` once to the super orchestrator.
 - Send the user all gos of your tasks in one message, each for its own approval. A standing grant needs no go; the brief cites it.
 - Relay a go to a session on your host as a cross-session message.
+- Ack each fleet ask within 15 minutes.
 - A check that changes nothing posts nothing.
 

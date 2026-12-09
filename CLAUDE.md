@@ -13,7 +13,7 @@ A repo's `CLAUDE.md` has priority over this file, except on who edits a `CLAUDE.
 - Write each variable in an `rm -rf` path as `${VAR:?}`.
 - Launch each agent on the cheapest tier and effort that can do its task. Verify findings in groups by topic, one agent for each topic.
 - Use Opus, the top tier, or a model that the user ruled equal to it, at default effort or above for reviews and high-risk work. High-risk work can affect security, credentials, money or legal standing, or cannot be undone.
-- A task agent runs each wait and each long check in the background. For a standing seat, a hook enforces this.
+- Run each wait and each long check in the background. For a standing seat, a hook also enforces this where the CLI allows it.
 - Work in a worktree off the latest `main`. Never move HEAD in a main checkout, except by `git pull --ff-only` of an installed setup copy.
 
 ## Autonomy

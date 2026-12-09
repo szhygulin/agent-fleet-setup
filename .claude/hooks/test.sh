@@ -103,20 +103,19 @@ ack_check() { # <ack file> <tool> <payload>
     fail=$((fail + 1))
   fi
 }
-ack_check admin-merge-ok       Bash 'gh pr merge 12 --squash --admin'
 ack_check onchain-broadcast-ok Bash 'cast send 0xabc "f()" --rpc-url $RPC'
 ack_check onchain-broadcast-ok mcp__wallet__send_transaction '{"to":"0xdef"}'
 
 # A stale ack must not hold the gate open.
-touch -d '2 days ago' "$SCRATCH/.claude/admin-merge-ok" 2>/dev/null \
-  || touch -t "$(date -v-2d '+%Y%m%d%H%M' 2>/dev/null || echo 202001010000)" "$SCRATCH/.claude/admin-merge-ok" 2>/dev/null
-if [ "$(verdict Bash 'gh pr merge 12 --squash --admin')" = deny ]; then
+touch -d '2 days ago' "$SCRATCH/.claude/onchain-broadcast-ok" 2>/dev/null \
+  || touch -t "$(date -v-2d '+%Y%m%d%H%M' 2>/dev/null || echo 202001010000)" "$SCRATCH/.claude/onchain-broadcast-ok" 2>/dev/null
+if [ "$(verdict Bash 'cast send 0xabc "f()" --rpc-url $RPC')" = deny ]; then
   echo 'ack OK   stale ack                  still denies'
 else
-  echo 'ack FAIL stale ack                  allowed the merge'
+  echo 'ack FAIL stale ack                  allowed the broadcast'
   fail=$((fail + 1))
 fi
-rm -f "$SCRATCH/.claude/admin-merge-ok"
+rm -f "$SCRATCH/.claude/onchain-broadcast-ok"
 
 # The orchestrator seat: session-title.sh names ORCH only for a session whose seat file
 # exists AND is root-owned. /etc/hosts stands in for a root-owned seat — a test
