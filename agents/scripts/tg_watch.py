@@ -26,7 +26,7 @@ name, authenticates a relay; " fwd" marks a forwarded message.
 STATE_FILE (default ~/.cache/tg_watch/<seat-slug>.state) holds "CHAT:OFFSET ..." and, once it
 exists, overrides the command-line offsets, which are only the first-run default.
 """
-import argparse, asyncio, os, re, sys, time
+import argparse, asyncio, os, re, subprocess, sys, time
 
 POLL_S, MAX_S, FETCH_S, LIMIT, MAX_FAILS = 20, 4 * 3600, 60, 200, 3
 BROADCAST = ["every seat", "all seats", "everyone", "every agent", "all agents"]
@@ -121,6 +121,7 @@ def parse_args(argv):
     ap.add_argument("--orchestrator", action="store_true")
     ap.add_argument("--owner", type=int, action="append", default=[])
     ap.add_argument("--state")
+    ap.add_argument("--wake", help="command to run when an addressed message arrives: the event-driven wake (start.sh's seat session resumes here, not on a timer)")
     ap.add_argument("chats", nargs="*", metavar="CHAT:OFFSET")
     # A negative chat id ("-123:45") looks like an option to argparse: take CHAT:OFFSET tokens out first.
     rest, specs, i = [], [], 0
@@ -164,6 +165,13 @@ async def watch(c, a, offsets, state):
             except OSError as e:
                 print(f"tg_watch: cannot write state {state}: {e}", file=sys.stderr, flush=True)
             if out:
+                if a.wake:
+                    try:
+                        subprocess.Popen(["bash", "-c", a.wake], stdin=subprocess.DEVNULL,
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                         start_new_session=True, close_fds=True)
+                    except Exception as e:
+                        print(f"tg_watch: wake failed: {e}", file=sys.stderr, flush=True)
                 break
             if not listening:
                 print("HOOK LISTENING", flush=True)
