@@ -30,7 +30,7 @@ No role makes a gate in `CLAUDE.md` or `AGENTS.md` wider.
 
 - GitHub records each claim, decision and evidence. An issue states a falsifiable acceptance criterion. A status comment starts with `DONE`, `PARTIAL`, `BLOCKED`, `REJECTED` or `DEFERRED`.
 - Only standing seats and the user post in the fleet channel. Each standing seat keeps one watcher (`agents/scripts/tg_watch.py`) on it, and never copies its env file to a different host.
-- An ask (an assignment, a go, a task change, a finding, a freeze or lift, or a setup change) is a comment on its issue. Its channel line starts with `<seat name>:` and links that comment.
+- An ask (an assignment, a go, a task change, a finding, a freeze or lift, or a setup change) is a comment on its issue. Its channel line starts with `<address>:`, the seat's address on the team record's Address forms line (its seat name if the line gives none), and links that comment.
 - A seat acks an ask with the line `[<its label>] ACK <link>`, or with a `launched`, `DONE` or `BLOCKED` post that names the link. A report takes no `ACK`.
 - An ask with no ack after 15 minutes is lost. Its sender sends it again one time. Then the sender records the loss and its cause on the issue. Then the sender fixes the cause.
 - A go on a real-value system moves to a different seat only after the first seat's orchestrator confirms that the seat did not act on it.
