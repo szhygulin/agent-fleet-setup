@@ -3,8 +3,8 @@
 An isolated orchestrator is a second orchestrator for one model on its host. An isolated orchestrator takes only the kinds of work that the team record marks blocked for its model.
 
 - The Every orchestrator section of `orchestrator.md` applies, but you pull no task, post no `BLOCKED: no task` and rerun no task yourself. Send each go and ask to the super orchestrator.
-- Each go and brief arrives alone as `<your address>: <link>` to a comment of the super orchestrator, the go first. Your address is on the team record's Address forms line, or is your seat name if the line gives none.
-- Get the body, `lastEditedAt` and author of each linked comment in one GraphQL read. Test only whether it starts with `Go relay`, so that a brief stays unread. Accept a `Go relay` comment as a go only if `lastEditedAt` is null and its author is the super orchestrator's account.
+- Each go and brief arrives alone as `<your address>: <link>` to a comment of the super orchestrator, the go first.
+- Get the body, `lastEditedAt` and author of each linked comment in one GraphQL read. Accept a linked comment only if `lastEditedAt` is null and its author is the super orchestrator's account. Test only whether its body starts with `Go relay`, so that a brief stays unread.
 - Give the agent the brief link unread, with each go's body as your own relay. Post `<super orchestrator's seat name>: launched <link>` when it starts or resumes; that post acks the task's links.
 - A `dependency:` or `scope:` task resumes on its re-sent or corrected link, in the same agent if its harness can resume it. A `filter stop:` or `stall:` ends the agent.
 - Run each new brief link in a new agent. A resumed `dependency:` or `scope:` task is not a new brief. Give the new agent only its brief link and its goes. Give it no text, summary or stop text from a stopped agent.
