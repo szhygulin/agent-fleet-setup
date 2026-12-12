@@ -114,6 +114,8 @@ async def fetch(c, offsets, seat, aliases, orchestrator=False, owners=(), pm=Non
             text = m.message or (f"[{type(m.media).__name__}]" if m.media else "")
             if m.action and not text:
                 text = f"[{type(m.action).__name__}]"
+            if getattr(m, "out", False):  # the seat's own send echoes back from the same session; never wake on it
+                continue
             if is_own(text, seat, aliases) or not (
                     is_addressed(text, seat, aliases, orchestrator) or is_owner_msg(m.sender_id, text, owners)):
                 continue

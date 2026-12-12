@@ -84,11 +84,11 @@ class Addressing(unittest.TestCase):
         self.assertFalse(w.is_addressed("Top SUPER → Alpha DEV: x", "Top SUPER", [], True))
 
 
-def fake_msg(i, text, sender_id=7, fwd=None):
+def fake_msg(i, text, sender_id=7, fwd=None, out=False):
     async def sender():
         return types.SimpleNamespace(first_name="Owner")
     return types.SimpleNamespace(id=i, message=text, media=None, action=None, get_sender=sender, sender_id=sender_id,
-                                 fwd_from=fwd, date=datetime.datetime(2026, 11, 30, 9, 5))
+                                 fwd_from=fwd, out=out, date=datetime.datetime(2026, 11, 30, 9, 5))
 
 
 class FakeClient:
@@ -131,6 +131,13 @@ class Plumbing(unittest.TestCase):
                                "11-30 09:05 Owner (id 42) fwd: everyone: hi",
                                "11-30 09:05 Owner (id 7): Alpha DEV: please do X"])
         self.assertEqual(new, {1: 15})
+
+    def test_fetch_skips_the_seats_own_sent_lines(self):
+        # A seat's fleet report starts with "Seat: ..." and echoes back from the same session as out=True.
+        msgs = [fake_msg(41, "Alpha DEV: report posted", out=True), fake_msg(42, "For Alpha DEV: go")]
+        out, new = asyncio.run(w.fetch(FakeClient([msgs]), {1: 40}, SEAT, [], False))
+        self.assertEqual(out, ["11-30 09:05 Owner (id 7): For Alpha DEV: go"])
+        self.assertEqual(new, {1: 42})
 
     def test_fetch_pm_alias(self):
         # The old keyword pm= of fetch stays an alias of orchestrator= for one release.
