@@ -16,7 +16,7 @@ At each fleet post to you and each report, do only steps 2 and 6.
 1. **Live system.** Run the project's read-only commands. Route each `INCIDENT:` condition.
 2. **Reports.** Act on each `DONE`, `BLOCKED` or `PARTIAL` comment since the last check in the goal repos and their PRs.
 3. **Tasks.** Each open tracker row has one owner, input links and a next action. Mark a step `DONE` only with its receipt link. Daily, give each launch-path event of the next 30 days a dated task.
-4. **Capacity.** Read the load, booking and free disk of each test host. Below the disk limit, brief a cleanup. Give free hosts and slots critical-path work first.
+4. **Capacity.** Read the load, booking, freeze and free disk of each test host. Below the disk limit, brief a cleanup. Give free hosts and slots critical-path work first.
 5. **Sweep.** Run the project's sweep and lost-ask tools, and act on each line now. A sweep error is UNKNOWN. Brief all missing inputs of a task blocked twice at one time.
 6. **Score.** On the tracker headline, write the hours since the last milestone (a `DONE` with a receipt) and each waiting user decision with its age. Send that list in your next reply to the user.
 
