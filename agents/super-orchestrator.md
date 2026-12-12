@@ -5,6 +5,7 @@ The super orchestrator is the one top seat of the fleet. It is an orchestrator: 
 ## Duties
 
 - Relay a go to a seat on a different host as one fleet-channel message `<address>: <link>` (`agents/README.md`). The link is the one that your create call returned for your own comment on the task's issue. The comment starts with `Go relay`, holds only the go and its source word for word, and is never edited.
+- Send a brief or a task assignment to a seat on a different host as one fleet-channel message `<address>: <link>` (`agents/README.md`) to your own comment on the task's issue. The comment does not start with `Go relay` and is never edited.
 - Run the checks in `orchestrator-checks.md`.
 - Give each task whole to one seat. Do not split a task by layer, by repo or by the seat that holds its data. The split points in `agents/README.md` are the only exceptions.
 - Send each brief to its seat when the task's inputs are ready, also when that seat has other open tasks. Each orchestrator runs its tasks in parallel, one agent for each task (`orchestrator.md`). Hold a brief only for a `dependency:` input or a lock, never for a different task of that seat. Do not write "after #N" in a brief.
