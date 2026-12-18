@@ -70,6 +70,7 @@ This grant is the user's ack for these own-account merges. Its `--admin` changes
 ## Engineering
 
 - Each bug fix, and each guard, refusal or state change that a diff adds, lands with a test that fails without it.
+- Add no check that limits more than the task needs. A version check accepts each version from the minimum supported version up, not only one version. This rule does not apply to a hash or digest of a reviewed artifact.
 - On a real-value system, first do a dry pass that lists each input and go, and get a review from a different context.
 - A render or poll never calls a per-call-billed dependency.
 - Never copy real customer or personal data into tests or fixtures. Touch only the data rows that the task needs.
