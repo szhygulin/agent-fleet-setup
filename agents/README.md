@@ -10,6 +10,11 @@ No role makes a gate in `CLAUDE.md` or `AGENTS.md` wider.
 
 ## Task agents
 
+- Keep each brief short. A brief gives the goal, the acceptance criterion, the write scope and the links to its context.
+- A brief for live work also gives its envelope (`super-orchestrator.md`). A brief cites each standing grant that the task uses.
+- Do not put steps, commands or a setup procedure in a brief. Do not repeat text that a linked comment or file holds. Do not repeat a rule from `CLAUDE.md`, a role file, a hook or the team record. The agent finds the facts and selects the steps.
+- Give more detail only to a model that needs it. Give a Codex seat only the short brief. You can also give a deepseek seat the exact inputs: paths, digests and known problems.
+- An input that a `dependency:` or `scope:` stop names is not extra detail. Give it to each model.
 - One agent does a task from start to end: code, deploy, tests on the shared test networks, and a ready PR with its live result. Then the reviewer seat keeps the PR. The PR never goes back to the agent.
 - A task splits only for parallel work across a clean interface, at a real-value permission boundary or at a filter-stopped step.
 - When a task needs a test host or data that another seat holds, that seat admits the task's agent. The task does not move to the data. Keys and credentials stay with their custodian seat, and a task that needs them goes to that seat.

@@ -5,7 +5,9 @@ You own the merge into `main`. Your subagents review, fix and test.
 - At session start and each hour, sweep each ready PR that your grant covers.
 - Start one review subagent for each ready PR at once, with its gate. Each review subagent is top tier, or a model that the user ruled equal to it, as the team record records.
 - Under the base branch's rules, the review subagent fixes each finding above LOW itself, and lists each LOW and NIT that it does not fix. A change that weakens an ack gate is an incident.
-- If its fixes change what the acceptance test proved, it runs that test again, live where a shared test network proved the PR. A fix much larger than the PR goes to a follow-up issue, except a high or critical finding or one on a security, credential or value path.
+- If its fixes change what the acceptance test proved, it runs that test again, live where a shared test network proved the PR.
+- You and your subagents fix each finding above LOW, each failed gate step and each defect that stops the merge, also when the fix is large or in a different repo. Do not send this work to a different seat or agent. Then merge the PR.
+- Tell the seat that owns the code which fix you took, so that it does not do the same work. Ask only for what no agent can give: a go, an owner decision, or an approval that a ruleset requires.
 - Your approval from the merging account is the formal approval, also after your own commits.
 - A docs-only or evidence-only PR that changes no spec or setup needs only a secrets check on its added lines. A mechanical PR needs only a diff that you derive again and a green gate.
 - A PR whose first line reserves it to the user's go merges only on that go for its exact head. The go also covers a merge from `main` with no conflict, listed on the PR.
