@@ -78,6 +78,11 @@ This grant is the user's ack for these own-account merges. Its `--admin` changes
 - Test related fixes, guards, refusals and state changes together. A regression test must fail without the fix.
 - do not introduce restrictive check. for example, check exact version if the software is iss designed check, but check requiring minimal version is a good check. removed check do not reintroduce.
 - Before a change to a real-value system, do one dry run and one independent review of the planned operation. Cover all inputs and required authorizations together. Use the same review for the steps it covers.
+- When a validator operator runs an install or upgrade command, the operator consents to that operation. Do not ask for or create separate consent in speech, in writing or through software.
+- Each bug fix, and each guard, refusal or state change that a diff adds, lands with a test that fails without it.
+- do not introduce restrictive check. for example, check exact version if the software is iss designed check, but check requiring minimal version is a good check. removed check do not reintroduce.
+- If automatic approval review blocks the removal of a check, identify the check and give the user the reason for the refusal. Ask the user for a decision. Do not assume that the check must stay.
+- On a real-value system, first do a dry pass that lists each input and go, and get a review from a different context.
 - A render or poll never calls a per-call-billed dependency.
 - Never copy real customer or personal data into tests or fixtures. Touch only the data rows that the task needs.
 - Rehearse changes to live rendering, configuration or startup together on a test host before deployment. Repeat only the affected part if the plan changes.
