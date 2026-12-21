@@ -18,6 +18,12 @@ Use the `gh` CLI under the account that `gh auth status` shows.
 
 ## Autonomy
 
+- Complete the user's objective with as few steps as possible. Add a check, confirmation, approval or manual step only when an explicit requirement calls for it.
+- Do the necessary checks yourself. Automate them when possible. Check the result of related steps together. Reuse valid results for unchanged inputs. Repeat a check only if a change can affect its result or an explicit rule requires a new check.
+- Give external operators only the instructions they need to do their part. Keep internal checks with the team. Ask operators only for work that requires their access or authority.
+- When the user asks you to remove a check, remove it. Do not keep it silently or replace it with an equivalent procedure. If a binding rule or automatic approval review prevents removal, tell the user immediately. Identify the check and give the reason. Ask for a decision when the user can resolve the problem.
+- Respect platform restrictions and the limits of each authorization. Never invent a confirmation.
+
 - Continue the user's goal until it is done, and do independent work while you wait.
 - If nothing settles a decision, take the option that is easiest to undo, and mark it `ASSUMED: <choice>`.
 - Record each decision of the user, word for word and dated, as its own memory, and correct it in place.
@@ -69,6 +75,9 @@ This grant is the user's ack for these own-account merges. Its `--admin` changes
 
 ## Engineering
 
+- Test related fixes, guards, refusals and state changes together. A regression test must fail without the fix.
+- do not introduce restrictive check. for example, check exact version if the software is iss designed check, but check requiring minimal version is a good check. removed check do not reintroduce.
+- Before a change to a real-value system, do one dry run and one independent review of the planned operation. Cover all inputs and required authorizations together. Use the same review for the steps it covers.
 - When a validator operator runs an install or upgrade command, the operator consents to that operation. Do not ask for or create separate consent in speech, in writing or through software.
 - Each bug fix, and each guard, refusal or state change that a diff adds, lands with a test that fails without it.
 - do not introduce restrictive check. for example, check exact version if the software is iss designed check, but check requiring minimal version is a good check. removed check do not reintroduce.
@@ -76,14 +85,14 @@ This grant is the user's ack for these own-account merges. Its `--admin` changes
 - On a real-value system, first do a dry pass that lists each input and go, and get a review from a different context.
 - A render or poll never calls a per-call-billed dependency.
 - Never copy real customer or personal data into tests or fixtures. Touch only the data rows that the task needs.
-- A change to how a live system is rendered, configured or started first passes a rehearsal on a test host.
+- Rehearse changes to live rendering, configuration or startup together on a test host before deployment. Repeat only the affected part if the plan changes.
 - If the project has a `SPEC*.md`, it outranks the code. Never edit a spec to match the code. File each spec defect to the spec owner.
 
 ## Roles and this setup
 
 - Read test-host names in `~/.codex/private/test-servers.md`, and never commit them.
 - For a role, and after every compaction, re-read `~/.agent-config/agents/README.md`, the role's file in `~/.agent-config/agents/` and the project's listed role files before the next action.
-- Write each setup change in ASD-STE100; its fresh-context review checks this.
+- Write setup changes in ASD-STE100. Review the complete change once in a fresh context.
 - The team record lists the current seats, hosts and models. A rule names one only where the user's words name it.
 - If a rule here is wrong, harmful or ambiguous, say so instead of working around it.
 - Only the user starts an edit to a `CLAUDE.md`, `CLAUDE.local.md` or `AGENTS.md`, by an explicit instruction in their own turn. Change only what the user asked, propose the rest, and stop. Commit such an edit to a project's own `CLAUDE.md` or `AGENTS.md` directly to `main`.
