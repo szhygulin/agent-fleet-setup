@@ -79,13 +79,12 @@ The handoff file of a seat is the file of its `HANDOFF-<CODE>` line, or else `ha
 
 ## The seat guard
 
-The seat guard keeps the main loop of a standing seat (`ORCH`, `REVIEWER`) responsive, so that the seat can answer the fleet channel at all times. `agents/hooks/seat-guard.sh` holds the rule, and each CLI has an adapter in `agents/hooks/`. In a standing seat, the guard:
+The seat guard keeps the main loop of a session responsive. `agents/hooks/seat-guard.sh` holds the rule, and each CLI has an adapter in `agents/hooks/`. In each session, with a role or not, the guard stops a foreground shell command with a timeout over 30 s, or with no timeout. Where the CLI lets a hook change the timeout (Kimi, Kilo), the guard sets it to 30 s. In a standing seat (`ORCH`, `REVIEWER`), the guard also:
 
 - stops a subagent launch that does not run in the background;
-- stops a foreground shell command with a timeout over 30 s, or sets that timeout to 30 s where the CLI lets a hook change it (Kimi, Kilo);
 - stops a wait for an agent that is longer than 30 s.
 
-A task agent is free. A subagent is free, but in Kimi the hook cannot tell a subagent from its seat. The guard gets the role from the role map that `session-title.sh` writes, or from `AGENT_ROLE` when `AGENT_ROLE_PID` is the CLI that runs the hook. A task CLI that a seat starts from its shell is not a seat. If a CLI cannot do a part of the rule, `./install.sh --check` shows `UNENFORCED <cli>: <reason>`.
+A subagent is free, but in Kimi the hook cannot tell a subagent from its seat. The guard gets the role from the role map that `session-title.sh` writes, or from `AGENT_ROLE` when `AGENT_ROLE_PID` is the CLI that runs the hook. A task CLI that a seat starts from its shell is not a seat. If a CLI cannot do a part of the rule, `./install.sh --check` shows `UNENFORCED <cli>: <reason>`.
 
 ## Other hooks
 

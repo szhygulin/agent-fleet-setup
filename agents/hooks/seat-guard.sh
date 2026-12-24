@@ -2,12 +2,13 @@
 #
 # seat-guard.sh — the core of the seat guard. It is the same for each agent CLI.
 #
-# The rule: the main loop of a standing seat (ORCH, REVIEWER) must be able
-# to answer at all times. So:
-#   - a subagent launch must run in the background;
-#   - a foreground shell command, or a wait for an agent, can block for
-#     LIMIT_S seconds or less.
-# A task agent is free. A subagent is free, also the subagent of a seat.
+# The rule: the main loop of a session must be able to answer at all times. So:
+#   - in EACH session, with a role or not, a foreground shell command can block
+#     for LIMIT_S seconds or less (user, 2026-12-24: "it needs to be applied to
+#     all sessions");
+#   - in a standing seat (ORCH, REVIEWER), also a subagent launch must run in the
+#     background, and a wait for an agent can block for LIMIT_S seconds or less.
+# A subagent is free, also the subagent of a seat.
 #
 # Input: one JSON object on stdin, from an adapter:
 #   {session_id, subagent: bool, kind: "agent"|"shell"|"wait"|"other",
@@ -32,10 +33,11 @@ seat=""
 for code in $(printf '%s' "$role" | tr 'a-z+' 'A-Z '); do   # deliberate word-split
   case "$code" in ORCH|ORCH[0-9]*|REVIEWER|REVIEWER[0-9]*) seat=$code ;; esac
 done
-[ -n "$seat" ] && [ "$sub" = false ] && [ "$bg" = false ] || exit 0
+[ "$sub" = false ] && [ "$bg" = false ] || exit 0
+[ -n "$seat" ] || [ "$kind" = shell ] || exit 0
 
 how=""; [ -n "$hint" ] && how=" ($hint)"
-say() { jq -cn --arg d "$1" --arg r "Seat guard ($seat main loop): $2" --argjson t "${3:-null}" \
+say() { jq -cn --arg d "$1" --arg r "Seat guard (${seat:+$seat }main loop): $2" --argjson t "${3:-null}" \
           '{decision: $d, reason: $r} + (if $t == null then {} else {timeout_ms: $t} end)'; }
 case "$kind" in
   agent)
