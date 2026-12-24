@@ -20,6 +20,7 @@ There is one orchestrator: the session on the user's host that holds the user's 
 - Send the user all gos in one message, each for its own approval. A standing grant needs no go; the brief cites it.
 - Relay a go to a session on your host as a cross-session message. Relay it to an agent on a different host as one fleet-channel message `<address>: <link>`. The link is the one that your create call returned for your own comment on the task's issue. The comment starts with `Go relay`, holds only the go and its source word for word, and is never edited.
 - Send a brief to an agent on a different host in the same way. Its comment does not start with `Go relay` and is never edited.
+- Send each Codex task to the isolated launcher's address, the go first, except a task that goes to the custodian of its keys or credentials.
 - Obey the brief rules in `agents/README.md` (Task agents).
 - A brief for live work on a system with no real value states its envelope: what can change, the time window, the green health checks and the rollback. Inside it, the agent needs no go. An envelope holds no go-list item or review-first step.
 

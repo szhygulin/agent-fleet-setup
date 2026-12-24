@@ -76,10 +76,11 @@ fi
 
 # The role-files adapters print the role files of a seat (role-files.sh), and
 # nothing for a session with no role. The role is read as the seat guard reads it.
-B="$T/bus"; mkdir -p "$B/roles"; printf 'ORCH\n' > "$B/roles/rs"; printf 'QA\n' > "$B/roles/rq"  # rn has no entry
+B="$T/bus"; mkdir -p "$B/roles"; printf 'ORCH\n' > "$B/roles/rs"; printf 'QA\n' > "$B/roles/rq"; printf 'ISO\n' > "$B/roles/ri"  # rn has no entry
 has() { grep -c "$1" | tr -d ' '; }
 cx() { printf '{"session_id":"%s","cwd":"","hook_event_name":"SessionStart","source":"compact"}' "$1" | env -u AGENT_ROLE AGENT_BUS_DIR="$B" bash codex-roles.sh; }
 ok 1 "$(cx rs | jq -r '.hookSpecificOutput.additionalContext' | has 'BEGIN role file .*orchestrator-checks.md')" 'codex-roles.sh: an ORCH seat gets orchestrator-checks.md'
+ok 1 "$(cx ri | jq -r '.hookSpecificOutput.additionalContext' | has 'BEGIN role file .*isolated-launcher.md')" 'codex-roles.sh: an ISO seat gets isolated-launcher.md'
 ok SessionStart "$(cx rs | jq -r '.hookSpecificOutput.hookEventName')" 'codex-roles.sh: the output is SessionStart additionalContext'
 ok 0 "$(cx rn | wc -c | tr -d ' ')" 'codex-roles.sh: a session with no role gets nothing'
 ok 0 "$(cx rq | wc -c | tr -d ' ')" 'codex-roles.sh: a task role (QA) gets nothing'
