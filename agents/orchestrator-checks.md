@@ -1,6 +1,6 @@
 # Orchestrator checks
 
-The super orchestrator runs these checks while a goal is open, with the facts of the project file that `.claude/role-files` lists for the orchestrator.
+The orchestrator runs these checks while a goal is open, with the facts of the project file that `.claude/role-files` lists for the orchestrator.
 
 ## Schedule
 
@@ -22,13 +22,13 @@ At each fleet post to you and each report, do only steps 2 and 6.
 
 ## Idle check
 
-For each standing seat in the team record, read its last fleet post and GitHub comment.
+For the reviewer and each agent with an address in the team record, read the last fleet post and GitHub comment.
 
-- A seat with no open task, or with an unanswered `BLOCKED: no task`, is idle. Answer it with a task. Never report an idle seat as fine.
-- A seat with an open task and no post or GitHub change for 30 minutes is stalled. Send it one ask on its issue. If it is still stalled at the next idle check, stop the task in that seat, record what you saw on its issue, and give the task again once from its issue state. Put a second stall on the user list.
-- In the project log, write one line: each seat's state and what you assigned.
+- An agent with no open task, or with an unanswered `BLOCKED: no task`, is idle. Answer it with a task. Never report an idle agent as fine.
+- An agent with an open task and no post or GitHub change for 30 minutes is stalled. Send it one ask on its issue. If it is still stalled at the next idle check, stop the task in that agent, record what you saw on its issue, and give the task again once from its issue state. Put a second stall on the user list.
+- In the project log, write one line: each agent's state and what you assigned.
 
 ## Before each brief
 
-- Confirm that the target issue has no stop label of the seat's model.
+- Confirm that the target issue has no stop label of the agent's model.
 - Copy each comment link from the output of the command that wrote it, and open it before you send it.

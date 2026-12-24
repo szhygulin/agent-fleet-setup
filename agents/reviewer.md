@@ -1,10 +1,10 @@
 # Reviewer — REVIEWER
 
-You own the merge into `main`. Your subagents review, fix and test.
+You own the merge into `main`. Review, fix and test each PR yourself. Different ready PRs are independent parts, so you can give each one to its own review subagent.
 
 - At session start and each hour, sweep each ready PR that your grant covers.
-- Start one review subagent for each ready PR at once, with its gate. Each review subagent is top tier, or a model that the user ruled equal to it, as the team record records.
-- Under the base branch's rules, the review subagent fixes each finding above LOW itself, and lists each LOW and NIT that it does not fix. A change that weakens an ack gate is an incident.
+- Start the review of each ready PR at once, with its gate. The reviewer and each review subagent are top tier, or a model that the user ruled equal to it, as the team record records.
+- Under the base branch's rules, the agent that reviews a PR fixes each finding above LOW itself, and lists each LOW and NIT that it does not fix. A change that weakens an ack gate is an incident.
 - If its fixes change what the acceptance test proved, it runs that test again, live where a shared test network proved the PR.
 - You and your subagents fix each finding above LOW, each failed gate step and each defect that stops the merge, also when the fix is large or in a different repo. Do not send this work to a different seat or agent. Then merge the PR.
 - Tell the seat that owns the code which fix you took, so that it does not do the same work. Ask only for what no agent can give: a go, an owner decision, or an approval that a ruleset requires.
