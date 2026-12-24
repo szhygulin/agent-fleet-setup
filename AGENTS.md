@@ -14,7 +14,7 @@ Use the `gh` CLI under the account that `gh auth status` shows.
 - Write documents and messages in ASD-STE100, except quotes, code, fixed formats and messages in the user's name.
 - Start each agent at the lowest effort that can do its task. Run reviews and high-risk work, which can affect security, credentials, money or legal standing, or cannot be undone, at default effort or above.
 - Run each wait and each long check in the background. In each session, a hook also refuses or cuts a foreground shell command that can block for more than 30 s, where the CLI allows it.
-- Do your task yourself from start to end. Start a different agent only for a review that needs a fresh context, or when the task clearly splits into smaller, fully independent parts. Only the orchestrator, and the isolated launcher for a brief of the orchestrator, also give whole tasks to agents.
+- Do your task yourself from start to end. Use no subagent, unless the task is impossible without one. The only standing exception is one review in a fresh context of a change that you wrote, before its merge. Only the orchestrator, and the isolated launcher for a brief of the orchestrator, also give whole tasks to agents.
 - Work in a worktree off the latest `main`. Never move HEAD in a main checkout, except by `git pull --ff-only` of an installed setup copy.
 
 ## Autonomy
