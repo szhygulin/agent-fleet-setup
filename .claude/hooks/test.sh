@@ -22,7 +22,7 @@ SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/gatetest.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 mkdir -p "$SCRATCH/.claude" "$SCRATCH/bus/roles"
 # The seat guard's role map: seat1 is the orchestrator, seat3 a reviewer, task1 a task agent.
-# seat2 and seat4 hold the retired codes ISO and SUPER.
+# seat2 is the isolated launcher; seat4 holds the retired code SUPER.
 printf 'ORCH\n' > "$SCRATCH/bus/roles/seat1"; printf 'ISO\n' > "$SCRATCH/bus/roles/seat2"
 printf 'REVIEWER2+QA\n' > "$SCRATCH/bus/roles/seat3"; printf 'QA\n' > "$SCRATCH/bus/roles/task1"; printf 'SUPER\n' > "$SCRATCH/bus/roles/seat4"
 
@@ -184,6 +184,10 @@ chk 0 "$big" 'every part stays under the 10,000-character hook cap'
 printf 'SUPER\n' > "$RM/r5"
 sup=$(for k in 1 2 3 4 5 6; do printf '{"session_id":"r5"}' | HOME="$SCRATCH" CLAUDE_CONFIG_DIR="$SCRATCH/cfg" CLAUDE_PROJECT_DIR="$SCRATCH/proj" bash "$PWD/role-files.sh" "$k" 2>/dev/null; done)
 chk "" "$(printf '%s' "$sup" | tr -d '[:space:]')" 'the retired SUPER code prints no role file'
+printf 'ISO-ROLE-TEXT\n' > "$SCRATCH/cfg/agents/isolated-launcher.md"; printf 'ISO\n' > "$RM/r6"
+iso=$(for k in 1 2 3 4 5 6; do printf '{"session_id":"r6"}' | HOME="$SCRATCH" CLAUDE_CONFIG_DIR="$SCRATCH/cfg" CLAUDE_PROJECT_DIR="$SCRATCH/proj" bash "$PWD/role-files.sh" "$k" 2>/dev/null; done)
+chk 1 "$(printf '%s\n' "$iso" | grep -c '^ISO-ROLE-TEXT$')" 'an ISO session start prints its role file once'
+chk 0 "$(printf '%s\n' "$iso" | grep -c '^ORCH-ROLE-TEXT$')" 'an ISO session start does not print the orchestrator file'
 
 # The handoff file of the seat prints after the role files. A missing one gives
 # one warning line and the print goes on. An oversize one prints its newest part.

@@ -6,7 +6,7 @@
 #   - in EACH session, with a role or not, a foreground shell command can block
 #     for LIMIT_S seconds or less (user, 2026-12-24: "it needs to be applied to
 #     all sessions");
-#   - in a standing seat (ORCH, REVIEWER), also a subagent launch must run in the
+#   - in a standing seat (ORCH, ISO, REVIEWER), also a subagent launch must run in the
 #     background, and a wait for an agent can block for LIMIT_S seconds or less.
 # A subagent is free, also the subagent of a seat.
 #
@@ -31,7 +31,7 @@ eval "$(printf '%s' "$IN" | jq -r '@sh "sid=\(.session_id // "") sub=\(.subagent
 seat_role "$sid"
 seat=""
 for code in $(printf '%s' "$role" | tr 'a-z+' 'A-Z '); do   # deliberate word-split
-  case "$code" in ORCH|ORCH[0-9]*|REVIEWER|REVIEWER[0-9]*) seat=$code ;; esac
+  case "$code" in ORCH|ORCH[0-9]*|ISO|ISO[0-9]*|REVIEWER|REVIEWER[0-9]*) seat=$code ;; esac
 done
 [ "$sub" = false ] && [ "$bg" = false ] || exit 0
 [ -n "$seat" ] || [ "$kind" = shell ] || exit 0

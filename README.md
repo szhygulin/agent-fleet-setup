@@ -5,6 +5,7 @@ This repo holds the rules, role files, hooks and skills for a fleet of coding ag
 ## Roles
 
 - **Orchestrator** (code `ORCH`): there is one, on the user's host. It gets the user's goal, owns the task list, the team record and this setup, does a task itself or gives it whole to one agent, and relays each go.
+- **Isolated launcher** (code `ISO`): a Codex seat that starts one fresh agent for each brief of the orchestrator, so that a security stop of one task does not stop a different task. It is not an orchestrator.
 - **Reviewer** (code `REVIEWER`): it reviews each ready pull request, fixes the findings and merges the pull request.
 - **Task agent**: each other agent, on each host and of each model. It does one task itself from start to end and opens one pull request. It starts a different agent only for a review with a fresh context, or when the task clearly splits into smaller, fully independent parts.
 
@@ -66,7 +67,7 @@ To update, run `git pull --ff-only`. Then start each CLI again.
 
 ## Role files after a compaction
 
-At each session start, resume and compaction, `agents/hooks/role-files.sh` shows the full text of `agents/README.md`, the files of the role, the project files for the role and the handoff file of the seat. It reads the role in the same way as the seat guard (`agents/hooks/seat-role.sh`). Its last line tells the seat to re-arm each wake path of the handoff file. Only a seat role (`ORCH`, `REVIEWER`) gets the print. A task role and a session with no role get nothing. Each CLI has an adapter:
+At each session start, resume and compaction, `agents/hooks/role-files.sh` shows the full text of `agents/README.md`, the files of the role, the project files for the role and the handoff file of the seat. It reads the role in the same way as the seat guard (`agents/hooks/seat-role.sh`). Its last line tells the seat to re-arm each wake path of the handoff file. Only a seat role (`ORCH`, `ISO`, `REVIEWER`) gets the print. A task role and a session with no role get nothing. Each CLI has an adapter:
 
 | CLI | Adapter | When |
 |---|---|---|
@@ -79,7 +80,7 @@ The handoff file of a seat is the file of its `HANDOFF-<CODE>` line, or else `ha
 
 ## The seat guard
 
-The seat guard keeps the main loop of a session responsive. `agents/hooks/seat-guard.sh` holds the rule, and each CLI has an adapter in `agents/hooks/`. In each session, with a role or not, the guard stops a foreground shell command with a timeout over 30 s, or with no timeout. Where the CLI lets a hook change the timeout (Kimi, Kilo), the guard sets it to 30 s. In a standing seat (`ORCH`, `REVIEWER`), the guard also:
+The seat guard keeps the main loop of a session responsive. `agents/hooks/seat-guard.sh` holds the rule, and each CLI has an adapter in `agents/hooks/`. In each session, with a role or not, the guard stops a foreground shell command with a timeout over 30 s, or with no timeout. Where the CLI lets a hook change the timeout (Kimi, Kilo), the guard sets it to 30 s. In a standing seat (`ORCH`, `ISO`, `REVIEWER`), the guard also:
 
 - stops a subagent launch that does not run in the background;
 - stops a wait for an agent that is longer than 30 s.

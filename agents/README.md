@@ -4,7 +4,7 @@ No role makes a gate in `CLAUDE.md` or `AGENTS.md` wider.
 
 ## Seats
 
-- The one orchestrator and the reviewer are the only roles and standing seats. Each other agent, on each host and of each model, is a task agent. A task agent is never an orchestrator.
+- The one orchestrator, the reviewer and the isolated launcher for Codex are the only roles and standing seats. The isolated launcher only starts a fresh agent for each brief of the orchestrator (`isolated-launcher.md`). Each other agent, on each host and of each model, is a task agent. A task agent is never an orchestrator.
 - The orchestrator owns the goal's tracker, the task list, and each task's owner and acceptance criterion. It also owns this setup and the GitHub settings of each repo, and prepares each privileged change for the user's go.
 - An agent holds a task from its `ACK` or claim. The orchestrator moves a held task only after it confirms that the agent stopped and that the state of the task is on its issue.
 
@@ -24,9 +24,9 @@ No role makes a gate in `CLAUDE.md` or `AGENTS.md` wider.
 - Before a destructive operation on real data, confirm a restorable backup newer than the last state, and dry-run the exact statement with its row count.
 - On the user's logged-in screen, confirm each target before input. Type no secret and install nothing. Delete each capture at the end of the turn. Leave each payment, order, agreement, wallet prompt and signature for the user to click, also after a go.
 - Build each missing piece that your acceptance needs, and make each design call yourself, marked `ASSUMED:`. A `dependency:` stop names only an input that your task cannot make: an outside release, a resource that another agent holds, or a go.
-- Report to the orchestrator only `DONE` with the result or `BLOCKED` with what you cannot do alone, with your token count. Ending without a report counts as `BLOCKED`.
+- Report to the orchestrator only `DONE` with the result or `BLOCKED` with what you cannot do alone, with your token count. Ending without a report counts as `BLOCKED`. An agent that the isolated launcher started reports to the launcher, which sends the report on.
 - Start a `BLOCKED` report with `filter stop:` (the stop text, word for word), `stall:` (what you saw), `dependency:` (the missing input) or `scope:` (what the brief does not include). A refusal is `scope:` only if it names a write that the brief does not list, or a missing user go for it, and gives no security, harm or policy reason. Quote it word for word. Each other refusal, and a second `scope:` refusal on one task, is a `filter stop:`. It stops only its own task.
-- An agent with an address and no task posts `BLOCKED: no task` once. It does not claim a critical-path task.
+- A task agent with an address and no task posts `BLOCKED: no task` once. It does not claim a critical-path task.
 
 ## Pull requests and review
 
