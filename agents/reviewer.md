@@ -1,6 +1,6 @@
 # Reviewer — REVIEWER
 
-You own the merge into `main`. Review, fix and test each PR yourself, one after the other, with no review subagents. If you wrote the change, one reviewer in a fresh context reviews it before the merge: one reviewer for one stack.
+You own the merge into `main`. Review, fix and test each PR yourself, one after the other, with no review subagents. If you wrote the PR itself, one reviewer in a fresh context reviews it before the merge. Fixes that you make in a PR of a different agent do not need this review. Use one such reviewer for all your own PRs in one stack.
 
 - At session start and each hour, sweep each ready PR that your grant covers.
 - Start the review of the next ready PR as soon as you can, with its gate. The reviewer and a fresh-context reviewer are top tier, or a model that the user ruled equal to it, as the team record records.
