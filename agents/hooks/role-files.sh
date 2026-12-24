@@ -13,9 +13,8 @@
 # The stream, each file one time:
 #   1. agents/README.md, then the files of each role code:
 #      ORCH: orchestrator.md and orchestrator-checks.md;
-#      SUPER: these two and super-orchestrator.md;
-#      ISO: isolated-orchestrator.md; REVIEWER: reviewer.md.
-#   2. The project's own files for each code (for SUPER, also the ORCH files),
+#      REVIEWER: reviewer.md.
+#   2. The project's own files for each code,
 #      listed one per line as
 #      `<CODE> <absolute path>.md` in <project>/.claude/role-files, which git
 #      must not track. Each is printed only as a regular .md file (not a symlink)
@@ -29,7 +28,7 @@
 #   4. A last line: re-arm each wake path of the handoff before other work.
 #      ROLE_FILES_REARM=0 omits it (Kilo prints the files at each request, but
 #      the seat must re-arm only after a start or a compaction).
-# Only a seat role code (ORCH, SUPER, ISO, REVIEWER, each with an optional
+# Only a seat role code (ORCH, REVIEWER, each with an optional
 # number) gets output. A task role (QA, DEV) and a session with no role get
 # nothing. A project dir that is $HOME, "/" or a parent of $HOME is not a
 # project: a session there gets only the role files and the default handoff file.
@@ -57,7 +56,7 @@ seat_role "${1:-}"
 [ -n "$role" ] || exit 0
 codes=""
 for code in $(printf '%s' "$role" | tr 'a-z+' 'A-Z '); do   # deliberate word-split
-  case "$code" in ORCH|ORCH[0-9]*|SUPER|SUPER[0-9]*|ISO|ISO[0-9]*|REVIEWER|REVIEWER[0-9]*) codes="$codes $code" ;; esac
+  case "$code" in ORCH|ORCH[0-9]*|REVIEWER|REVIEWER[0-9]*) codes="$codes $code" ;; esac
 done
 [ -n "$codes" ] || exit 0
 
@@ -76,17 +75,13 @@ paths() {
   for code in $codes; do   # deliberate word-split
     case "$code" in
       ORCH|ORCH[0-9]*)         printf '%s\n' "$AD/orchestrator.md" "$AD/orchestrator-checks.md" ;;
-      SUPER|SUPER[0-9]*)       printf '%s\n' "$AD/orchestrator.md" "$AD/orchestrator-checks.md" "$AD/super-orchestrator.md" ;;
       REVIEWER|REVIEWER[0-9]*) printf '%s\n' "$AD/reviewer.md" ;;
-      ISO|ISO[0-9]*)           printf '%s\n' "$AD/isolated-orchestrator.md" ;;
     esac
   done
   list | while read -r c p || [ -n "${c:-}" ]; do
     case "$c" in ''|'#'*) continue ;; esac
     c=$(printf '%s' "$c" | tr 'a-z' 'A-Z')
-    # A SUPER seat also runs the ORCH checks, so it gets the project's ORCH files.
     for code in $codes; do
-      case "$code" in SUPER|SUPER[0-9]*) [ "$c" = ORCH ] && { printf '%s\n' "$p"; break; } ;; esac
       [ "$c" = "$code" ] && printf '%s\n' "$p"
     done
   done

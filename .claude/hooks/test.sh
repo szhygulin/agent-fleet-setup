@@ -21,8 +21,8 @@ case "${1:-}" in --selftest) SELFTEST=1 ;; esac
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/gatetest.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 mkdir -p "$SCRATCH/.claude" "$SCRATCH/bus/roles"
-# The seat guard's role map: seat1 is an orchestrator, seat2 an isolated
-# orchestrator, seat3 a reviewer, seat4 a super orchestrator, task1 a task agent.
+# The seat guard's role map: seat1 is the orchestrator, seat3 a reviewer, task1 a task agent.
+# seat2 and seat4 hold the retired codes ISO and SUPER.
 printf 'ORCH\n' > "$SCRATCH/bus/roles/seat1"; printf 'ISO\n' > "$SCRATCH/bus/roles/seat2"
 printf 'REVIEWER2+QA\n' > "$SCRATCH/bus/roles/seat3"; printf 'QA\n' > "$SCRATCH/bus/roles/task1"; printf 'SUPER\n' > "$SCRATCH/bus/roles/seat4"
 
@@ -165,7 +165,7 @@ chk 0 "$(restate r9)" 'a session with no role gets no restatement'
 mkdir -p "$SCRATCH/cfg/agents" "$SCRATCH/proj/.claude"
 { printf 'CONTRACT-TEXT\n'; for i in $(seq 1 300); do printf 'contract filler line %s %s\n' "$i" "$(printf '%060d' 0)"; done; printf 'CONTRACT-END\n'; } > "$SCRATCH/cfg/agents/README.md"
 printf 'ORCH-ROLE-TEXT\n' > "$SCRATCH/cfg/agents/orchestrator.md"; printf 'CHECKS-ROLE-TEXT\n' > "$SCRATCH/cfg/agents/orchestrator-checks.md"
-printf 'REVIEWER-ROLE-TEXT\n' > "$SCRATCH/cfg/agents/reviewer.md"; printf 'SUPER-ROLE-TEXT\n' > "$SCRATCH/cfg/agents/super-orchestrator.md"
+printf 'REVIEWER-ROLE-TEXT\n' > "$SCRATCH/cfg/agents/reviewer.md"
 printf 'ORCH-CHECK-TEXT\n' > "$SCRATCH/proj/check.md"; printf 'REVIEWER-NOTE-TEXT\n' > "$SCRATCH/proj/note.md"
 printf 'SECRET-TEXT\n' > "$SCRATCH/proj/secret.txt"; ln -sf "$SCRATCH/proj/secret.txt" "$SCRATCH/proj/link.md"
 printf '# comment\nORCH %s\nREVIEWER %s\nORCH %s\norch %s\n' "$SCRATCH/proj/check.md" "$SCRATCH/proj/note.md" "$SCRATCH/proj/secret.txt" "$SCRATCH/proj/link.md" > "$SCRATCH/proj/.claude/role-files"
@@ -177,17 +177,13 @@ for k in 1 2 3 4 5 6; do o=$(rolepart "$k"); [ "${#o}" -le 10000 ] || big=$((big
 for want in CONTRACT-TEXT CONTRACT-END ORCH-ROLE-TEXT CHECKS-ROLE-TEXT ORCH-CHECK-TEXT; do
   chk 1 "$(printf '%s\n' "$out" | grep -c "^$want\$")" "an ORCH session start prints $want once across its parts"
 done
-for not in REVIEWER-ROLE-TEXT REVIEWER-NOTE-TEXT SECRET-TEXT SUPER-ROLE-TEXT; do
+for not in REVIEWER-ROLE-TEXT REVIEWER-NOTE-TEXT SECRET-TEXT; do
   chk 0 "$(printf '%s\n' "$out" | grep -c "^$not\$")" "an ORCH session start does not print $not"
 done
 chk 0 "$big" 'every part stays under the 10,000-character hook cap'
 printf 'SUPER\n' > "$RM/r5"
 sup=$(for k in 1 2 3 4 5 6; do printf '{"session_id":"r5"}' | HOME="$SCRATCH" CLAUDE_CONFIG_DIR="$SCRATCH/cfg" CLAUDE_PROJECT_DIR="$SCRATCH/proj" bash "$PWD/role-files.sh" "$k" 2>/dev/null; done)
-# SUPER runs the orchestrator checks, so it also gets the checks file and the project's ORCH files.
-for want in ORCH-ROLE-TEXT SUPER-ROLE-TEXT CHECKS-ROLE-TEXT ORCH-CHECK-TEXT; do
-  chk 1 "$(printf '%s\n' "$sup" | grep -c "^$want\$")" "a SUPER session start prints $want once"
-done
-chk 0 "$(printf '%s\n' "$sup" | grep -c '^REVIEWER-NOTE-TEXT$')" "a SUPER session start does not print another code's project file"
+chk "" "$(printf '%s' "$sup" | tr -d '[:space:]')" 'the retired SUPER code prints no role file'
 
 # The handoff file of the seat prints after the role files. A missing one gives
 # one warning line and the print goes on. An oversize one prints its newest part.

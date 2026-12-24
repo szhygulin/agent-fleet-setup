@@ -226,23 +226,23 @@ git commit -m "session-start: restate agent-bus/roles after a compaction"
 /home/u/dev/x/docs/agent-bus/roles.md
 
 # The seat guard (agents/hooks/claude.sh). The line is the whole PreToolUse
-# payload. In the main loop of a standing seat (seat1 ORCH, seat2 ISO, seat3
-# REVIEWER2+QA, seat4 SUPER), an agent launch with run_in_background false is refused (no flag
+# payload. seat2 (ISO) and seat4 (SUPER) hold retired codes, so they are free. In the main loop of
+# a standing seat (seat1 ORCH, seat3 REVIEWER2+QA), an agent launch with run_in_background false is refused (no flag
 # runs in the background), and a foreground Bash call with a timeout over 30 s,
 # or no timeout (120 s), is refused. A subagent (agent_id) and a task agent
 # (task1) are free.
 === deny Seat agent-foreground
 {"session_id":"seat1","tool_name":"Agent","tool_input":{"description":"d","prompt":"p","subagent_type":"general-purpose","run_in_background":false}}
 === deny Seat task-old-name
-{"session_id":"seat2","tool_name":"Task","tool_input":{"prompt":"p","run_in_background":false}}
+{"session_id":"seat1","tool_name":"Task","tool_input":{"prompt":"p","run_in_background":false}}
 === deny Seat reviewer-foreground
 {"session_id":"seat3","tool_name":"Agent","tool_input":{"prompt":"p","run_in_background":false}}
 === allow Seat agent-no-flag
 {"session_id":"seat3","tool_name":"Agent","tool_input":{"description":"d","prompt":"p"}}
-=== deny Seat super-foreground
+=== allow Seat retired-super-foreground
 {"session_id":"seat4","tool_name":"Agent","tool_input":{"prompt":"p","run_in_background":false}}
-=== deny Seat super-bash-31s
-{"session_id":"seat4","tool_name":"Bash","tool_input":{"command":"make test","timeout":31000}}
+=== allow Seat retired-iso-bash-31s
+{"session_id":"seat2","tool_name":"Bash","tool_input":{"command":"make test","timeout":31000}}
 === allow Seat monitor-as-bash
 {"session_id":"seat1","tool_name":"Bash","tool_input":{"command":"tail -f log","description":"d","timeout_ms":300000,"persistent":false}}
 === deny Seat bash-one-monitor-key
@@ -260,7 +260,7 @@ git commit -m "session-start: restate agent-bus/roles after a compaction"
 === deny Seat bash-31s
 {"session_id":"seat1","tool_name":"Bash","tool_input":{"command":"make test","timeout":31000}}
 === deny Seat bash-no-timeout
-{"session_id":"seat2","tool_name":"Bash","tool_input":{"command":"make test"}}
+{"session_id":"seat1","tool_name":"Bash","tool_input":{"command":"make test"}}
 === allow Seat bash-30s
 {"session_id":"seat1","tool_name":"Bash","tool_input":{"command":"make test","timeout":30000}}
 === allow Seat bash-background

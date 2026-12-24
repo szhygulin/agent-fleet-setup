@@ -36,4 +36,4 @@ A real-value host needs the user's go for each item before any step here.
 
 ## If you lose access
 
-Stop, and try on no other host. Post an `INCIDENT:` with the last good state, the backup path, the last command and the console commands that restore access, and send your orchestrator `BLOCKED`. Keep the booking: only the user can reach the host through the provider console.
+Stop, and try on no other host. Post an `INCIDENT:` with the last good state, the backup path, the last command and the console commands that restore access, and send the orchestrator `BLOCKED`. Keep the booking: only the user can reach the host through the provider console.
