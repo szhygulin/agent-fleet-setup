@@ -1,9 +1,31 @@
 """tg_watch.py --env ENV_FILE --seat "SEAT NAME" [--alias A ...] [--orchestrator] [--owner ID ...] [--state STATE_FILE] CHAT:OFFSET ...
 
-Read-only watcher for the fleet's Telegram chat. Prints only messages addressed to this seat,
-then a STATE line, and exits. With none, prints HOOK LISTENING (after the first good poll) and
-polls every 20 s for at most 4 h (then HOOK TIMEOUT). After 3 failed polls in a row it prints
-HOOK ERROR: <reason> and STATE and exits 1. Needs telethon and python-dotenv at run time only.
+Read-only watcher for the fleet's Telegram chat, the same for Claude Code, Codex, Kimi Code and Kilo. It has two parts:
+
+- The LISTENER is one resident process for each seat. It polls every 20 s and appends each message to the inbox file, one
+  line for each message. It does not exit on a message, a quiet time or a failed poll: it connects again, with a longer
+  wait after each failure. The only other program it starts is `codex queue`, for at most 60 s.
+- The WAITER is the command above, which a session runs. It starts the listener if none runs. It waits for a message that
+  is addressed to this seat, prints all messages since the last wake and exits. ">>" marks the addressed ones.
+
+How a message wakes the session:
+- Claude Code, Kimi Code, Kilo: run the waiter as a background task. Its end wakes the session. Run it again after each wake.
+- Codex: a background task does not wake a Codex session. The waiter sees CODEX_THREAD_ID, gives the thread to the listener,
+  prints what is new and exits at once. For each new message the listener queues a prompt for that thread. The prompt tells
+  the session to run the same command, which prints the messages.
+
+Exit codes of the waiter: 0 new lines (Codex: or armed); 2 WATCHER DOWN (no good poll for 5 min; the last error is shown);
+3 IDLE (nothing in --max-wait seconds, default 23 h); 4 REPLACED (a newer waiter of this seat runs: do not run it again).
+Run it again after 0, 2 and 3. The newest waiter wins, so a waiter that an ended session left behind takes no message.
+
+--stop ends the listener and forgets the waiter: for a seat that stands down.
+--guard is the hook at the end of a turn (agents/hooks/watch-guard.sh). If this session ran a waiter and none runs now, it
+exits 2 and gives the command to run again on stderr. It says so once for each turn, and never to a different session.
+
+Files, for this user only, in the directory of STATE_FILE: SLUG.state (offsets), SLUG.inbox (lines), SLUG.cursor
+(what the waiter showed), SLUG.alive (time of the last good poll), SLUG.error (last failure), SLUG.lock, SLUG.waiter (who waits), SLUG.queued
+(what Codex was told), SLUG.log.
+It needs telethon and python-dotenv, for the listener only. It works on Linux and macOS.
 
 Addressed: the message's head contains, case-insensitively and on word boundaries (a name's internal
 spaces match any whitespace), the seat name, an alias, or a broadcast term (every seat, all seats,
@@ -13,22 +35,25 @@ leading "SENDER -> " or "SENDER → " (SENDER at most
 four words; a bare "to" is not stripped). After a "[label]", which already names the sender, only a
 bare leading arrow is stripped, so "[X] A → B" wakes both A and B. The head ends at the first ":",
 "|" or em dash, at most 160 characters, and is cut at a "cc": a seat named later, or only as a cc,
-is not woken. A message that starts with the seat's own label ("[SEAT]" or "[SEAT, ...]") is never
+is not woken. A later line that starts with the seat name or an alias and a ":" also wakes the seat, so one
+post can hold asks for several seats. A message that starts with the seat's own label ("[SEAT]" or "[SEAT, ...]") is never
 shown. A seat whose name is a prefix of another's ("Alpha DEV" vs "Alpha DEV B") matches both: give
 such seats aliases or full names.
 
 --owner ID (repeatable; meant for orchestrator seats): a message from that sender id also wakes the
 seat when unaddressed, unless its text starts with a "[...]" label (an agent's or a relayed message).
 
-Each line is "MM-DD HH:MM NAME (id SENDER_ID)[ fwd]: TEXT". The account id, not the display
+Each line is ">> " (addressed) or three spaces, then "MM-DD HH:MM NAME (id SENDER_ID)[ fwd]: TEXT", with each line break as " / ". The account id, not the display
 name, authenticates a relay; " fwd" marks a forwarded message.
 
 STATE_FILE (default ~/.cache/tg_watch/<seat-slug>.state) holds "CHAT:OFFSET ..." and, once it
 exists, overrides the command-line offsets, which are only the first-run default.
 """
-import argparse, asyncio, os, re, subprocess, sys, time
+import argparse, asyncio, fcntl, glob, json, os, re, shlex, shutil, signal, subprocess, sys, time
 
-POLL_S, MAX_S, FETCH_S, LIMIT, MAX_FAILS = 20, 4 * 3600, 60, 200, 3
+POLL_S, FETCH_S, LIMIT, MAX_BACKOFF_S = 20, 60, 200, 300
+WAIT_S, DOWN_S, MAX_WAIT_S, QUEUE_S, REQUEUE_S = 2, 300, 23 * 3600, 60, 1800
+SHELLS = {"bash", "sh", "zsh", "dash", "fish", "timeout", "gtimeout", "env"}
 BROADCAST = ["every seat", "all seats", "everyone", "every agent", "all agents"]
 ORCHESTRATOR_BROADCAST = ["every orchestrator", "all orchestrators", "host orchestrators", "each orchestrator"]
 LABEL = r"\[([^\],]+)(?:,[^\]]*)?\]"  # "[L]" or "[L, ...]" at the start of a message
@@ -49,10 +74,14 @@ def head(text):
 def is_addressed(text, seat, aliases, orchestrator=False, pm=None):
     if pm is not None:  # the old name, kept for one release so that local bridges keep working
         orchestrator = pm
+    name = lambda n: r"\s+".join(map(re.escape, n.split()))
     names = [seat, *aliases, *BROADCAST, *(ORCHESTRATOR_BROADCAST if orchestrator else [])]
-    pats = (r"(?<![\w-])" + r"\s+".join(map(re.escape, n.split())) + r"(?![\w-])" for n in names if n.strip())
     h = head(text)
-    return any(re.search(p, h, re.I) for p in pats)
+    if any(re.search(r"(?<![\w-])" + name(n) + r"(?![\w-])", h, re.I) for n in names if n.strip()):
+        return True
+    # "NAME: ..." at the start of a later line is an address too: one post can hold asks for several seats.
+    return any(re.match(r"\s*" + name(n) + r"\s*:", line, re.I)
+               for line in text.splitlines()[1:] for n in [seat, *aliases] if n.strip())
 
 
 def is_own(text, seat, aliases):
@@ -94,17 +123,44 @@ def save_state(path, offsets):
     os.replace(tmp, path)
 
 
-def start_wake(cmd):
-    """Start the --wake command, detached, with umask 077 so that the files it writes are for this user only."""
+def paths(state):
+    """The files of one seat, beside its state file."""
+    base = state[:-len(".state")] if state.endswith(".state") else state
+    return {k: f"{base}.{k}" for k in ("inbox", "cursor", "alive", "error", "lock", "waiter", "queued", "log")}
+
+
+def write_private(path, text, append=False):
+    os.makedirs(os.path.dirname(path) or ".", mode=0o700, exist_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if append else os.O_TRUNC)
+    with os.fdopen(os.open(path, flags, 0o600), "a" if append else "w") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def read_text(path):
     try:
-        subprocess.Popen(["bash", "-c", cmd], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True, umask=0o077)
-    except Exception as e:
-        print(f"tg_watch: wake failed: {e}", file=sys.stderr, flush=True)
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
 
 
-async def fetch(c, offsets, seat, aliases, orchestrator=False, owners=(), pm=None):
-    """Return (lines, new offsets). Offsets advance over every message, shown or not."""
+def take_lock(path):
+    """The listener's lock, or None where another listener holds it. It ends with the process."""
+    os.makedirs(os.path.dirname(path) or ".", mode=0o700, exist_ok=True)
+    f = os.fdopen(os.open(path, os.O_RDWR | os.O_CREAT, 0o600), "r+")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return f
+    except OSError:
+        f.close()
+        return None
+
+
+async def fetch(c, offsets, seat, aliases, orchestrator=False, owners=(), pm=None, context=False):
+    """Return (lines, new offsets). Offsets advance over every message, shown or not.
+    With context, the messages to others are lines too, and ">> " marks the addressed ones."""
     if pm is not None:  # the old name, kept for one release
         orchestrator = pm
     new, out = dict(offsets), []
@@ -116,12 +172,16 @@ async def fetch(c, offsets, seat, aliases, orchestrator=False, owners=(), pm=Non
                 text = f"[{type(m.action).__name__}]"
             if getattr(m, "out", False):  # the seat's own send echoes back from the same session; never wake on it
                 continue
-            if is_own(text, seat, aliases) or not (
-                    is_addressed(text, seat, aliases, orchestrator) or is_owner_msg(m.sender_id, text, owners)):
+            if is_own(text, seat, aliases):
                 continue
+            mine = is_addressed(text, seat, aliases, orchestrator) or is_owner_msg(m.sender_id, text, owners)
+            if not mine and not context:
+                continue
+            mark = "" if not context else ">> " if mine else "   "
             s = await m.get_sender()
             name = (getattr(s, "first_name", None) or getattr(s, "title", None) or "?") if s else "?"
-            out.append(f"{m.date:%m-%d %H:%M} {name} (id {m.sender_id}){' fwd' if m.fwd_from else ''}: {text}")
+            text = " / ".join(text.splitlines())  # one line for each message, so that the inbox can be counted
+            out.append(f"{mark}{m.date:%m-%d %H:%M} {name} (id {m.sender_id}){' fwd' if m.fwd_from else ''}: {text}")
     return out, new
 
 
@@ -133,7 +193,10 @@ def parse_args(argv):
     ap.add_argument("--orchestrator", action="store_true")
     ap.add_argument("--owner", type=int, action="append", default=[])
     ap.add_argument("--state")
-    ap.add_argument("--wake", help="command to run when an addressed message arrives: the event-driven wake (start.sh's seat session resumes here, not on a timer)")
+    ap.add_argument("--follow", action="store_true", help="be the resident listener (a service manager can run this)")
+    ap.add_argument("--stop", action="store_true", help="end the listener of this seat and forget its waiter")
+    ap.add_argument("--max-wait", type=float, default=MAX_WAIT_S, help="seconds until the waiter exits with IDLE")
+    ap.add_argument("--wake", help="ignored: a command that resumed a CLI could block the watcher for hours")
     ap.add_argument("chats", nargs="*", metavar="CHAT:OFFSET")
     # A negative chat id ("-123:45") looks like an option to argparse: take CHAT:OFFSET tokens out first.
     rest, specs, i = [], [], 0
@@ -142,7 +205,7 @@ def parse_args(argv):
         if t == "--":
             rest += argv[i:]
             break
-        if t in ("--env", "--seat", "--alias", "--owner", "--state", "--wake"):  # its value is never a chat spec
+        if t in ("--env", "--seat", "--alias", "--owner", "--state", "--wake", "--max-wait"):  # its value is never a chat spec
             # "--opt=value" so a dash-leading value is not read as an option (argparse differs by Python version)
             rest += [f"{t}={argv[i + 1]}"] if i + 1 < len(argv) else [t]
             i += 2
@@ -151,52 +214,201 @@ def parse_args(argv):
         i += 1
     a = ap.parse_args(rest)
     a.chats += specs
-    if not a.chats:
+    if not a.chats and not a.stop:
         ap.error("the following arguments are required: CHAT:OFFSET")
     return a
 
 
-async def watch(c, a, offsets, state):
-    """Poll until addressed messages arrive, MAX_S passes or MAX_FAILS polls fail in a row. Returns the exit code."""
-    out, listening, fails, code, start = [], False, 0, 0, time.monotonic()
-    while True:
+def read_json(path):
+    try:
+        v = json.loads(read_text(path) or "{}")
+        return v if isinstance(v, dict) else {}
+    except ValueError:
+        return {}
+
+
+def unread(p):
+    """(the inbox bytes that no waiter showed, up to the last whole line; the offset where they begin)"""
+    try:
+        with open(p["inbox"], "rb") as f:
+            cursor = int(read_text(p["cursor"]) or 0)
+            begin = cursor if cursor <= os.fstat(f.fileno()).st_size else 0  # a shorter inbox is a new one
+            f.seek(begin)
+            new = f.read()
+            return new[:new.rfind(b"\n") + 1], begin
+    except FileNotFoundError:
+        return b"", 0
+
+
+def addressed(new):
+    return any(line.startswith(b">> ") for line in new.splitlines())
+
+
+def cli_pid(pid=None):
+    """The agent CLI that runs this process: the first ancestor that is not a shell."""
+    p = pid or os.getppid()
+    for _ in range(12):
+        r = subprocess.run(["ps", "-o", "ppid=,comm=", "-p", str(p)], capture_output=True, text=True, errors="replace").stdout.split(None, 1)
+        if len(r) < 2 or p <= 1:
+            return 0
+        if os.path.basename(r[1].strip()).lstrip("-") not in SHELLS:
+            return p
+        p = int(r[0])
+    return 0
+
+
+def waits(pid):
+    """Whether PID is a live waiter, and not a different program that got its number."""
+    r = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True, errors="replace").stdout
+    return "tg_watch.py" in r and "--follow" not in r
+
+
+async def queue_codex(p):
+    """Tell a Codex session once about the unread messages. A failure is tried again at the next poll."""
+    w = read_json(p["waiter"])
+    if not w.get("codex"):
+        return
+    new, begin = unread(p)
+    end = str(begin + len(new))
+    if not addressed(new):
+        return
+    if begin < int(read_text(p["queued"]) or 0) and time.time() - os.path.getmtime(p["queued"]) < REQUEUE_S:
+        return  # the session did not run the last prompt yet, and it will print these messages too
+    prompt = ("Fleet watcher: new Telegram messages for your seat are in its inbox. Run this command now. It prints them and "
+              "keeps the watcher armed: " + w["command"])  # never the text of a message: it would arrive as a user prompt
+    proc = await asyncio.create_subprocess_exec(w["codex"], "queue", "--thread", w["session"], "--resume", "--message", prompt,
+        stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+    try:
+        _, err = await asyncio.wait_for(proc.communicate(), QUEUE_S)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        err = b"timeout"
+    if proc.returncode == 0:
+        write_private(p["queued"], end + "\n")
+    else:
+        write_private(p["error"], "codex queue: " + err.decode("utf-8", "replace")[-300:] + "\n")
+
+
+async def follow(connect, a, offsets, state, polls=None):
+    """Append addressed messages to the inbox until the process is stopped. `polls` bounds the loop in a test.
+    The lines are on disk before the offsets move, so a stop between the two repeats a line and loses none."""
+    p, c, fails = paths(state), None, 0
+    while polls is None or polls > 0:
+        polls = None if polls is None else polls - 1
         try:
-            out, new = await asyncio.wait_for(fetch(c, offsets, a.seat, a.alias, a.orchestrator, a.owner), FETCH_S)
-        except Exception as e:  # one bad poll must not end the watch; MAX_FAILS and MAX_S bound the retries
+            if c is None:
+                c = await asyncio.wait_for(connect(), FETCH_S)
+            out, new = await asyncio.wait_for(fetch(c, offsets, a.seat, a.alias, a.orchestrator, a.owner, context=True), FETCH_S)
+            if out:
+                write_private(p["inbox"], "".join(line + "\n" for line in out), append=True)
+            offsets = new
+            save_state(state, offsets)
+            write_private(p["alive"], f"{time.time():.0f}\n")
+            await queue_codex(p)
+            fails = 0
+        except Exception as e:
             fails += 1
             reason = f"{type(e).__name__}: {str(e) or 'timeout'}"
-            print(f"tg_watch: poll failed ({fails}/{MAX_FAILS}): {reason}", file=sys.stderr, flush=True)
-            if fails >= MAX_FAILS:
-                print(f"HOOK ERROR: {reason}", flush=True)
-                code = 1
-                break
-        else:
-            fails, offsets = 0, new
+            print(f"tg_watch: poll failed ({fails} in a row): {reason}", file=sys.stderr, flush=True)
             try:
-                save_state(state, offsets)
-            except OSError as e:
-                print(f"tg_watch: cannot write state {state}: {e}", file=sys.stderr, flush=True)
-            if out:
-                break
-            if not listening:
-                print("HOOK LISTENING", flush=True)
-                listening = True
-        if time.monotonic() - start > MAX_S:
-            print("HOOK TIMEOUT: no addressed messages within the bound", flush=True)
-            break
-        await asyncio.sleep(POLL_S)
-    for line in out:
-        print(line)
-    print("STATE " + " ".join(f"{k}:{v}" for k, v in offsets.items()), flush=True)
-    # The wake starts only after the lines and STATE are out, so the spool holds the message when the wake drains it.
-    wake = getattr(a, "wake", None)
-    if out and wake:
-        start_wake(wake)
-    return code
+                write_private(p["error"], reason + "\n")
+            except OSError:
+                pass  # a full disk must not end the listener
+            if c is not None:  # a new connection for the next poll
+                try:
+                    await asyncio.wait_for(c.disconnect(), 10)
+                except Exception:
+                    pass
+                c = None
+        await asyncio.sleep(min(POLL_S * 2 ** min(fails, 4), MAX_BACKOFF_S))
 
 
-async def main():
-    a = parse_args(sys.argv[1:])
+def start_listener(argv, log):
+    """Start the listener in its own session, so that the end of the waiter or of its shell does not stop it."""
+    os.makedirs(os.path.dirname(log) or ".", mode=0o700, exist_ok=True)
+    with os.fdopen(os.open(log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "--follow", *argv], stdin=subprocess.DEVNULL,
+                         stdout=f, stderr=f, start_new_session=True, close_fds=True)
+
+
+def show(p, new, begin):
+    print(new.decode("utf-8", "replace"), end="", flush=True)
+    write_private(p["cursor"], f"{begin + len(new)}\n")
+
+
+def wait(state, max_wait, listener, command=""):
+    """Print the messages since the last wake when one is addressed, and return the exit code of the module docstring."""
+    p, me, start = paths(state), os.getpid(), time.time()
+    thread = os.environ.get("CODEX_THREAD_ID", "")
+    codex = shutil.which("codex") if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", thread) else None
+    write_private(p["waiter"], json.dumps({"pid": me, "cli": cli_pid(), "command": command, "codex": codex,
+                                           "session": thread or os.environ.get("CLAUDE_CODE_SESSION_ID", "")}) + "\n")
+    lock = take_lock(p["lock"])
+    if lock is not None:  # no listener holds it
+        lock.close()
+        listener()
+    if codex:
+        new, begin = unread(p)
+        if new:
+            show(p, new, begin)
+        print("ARMED: the watcher queues a prompt for this Codex session at the next message. End your turn normally.", flush=True)
+        return 0
+    while True:
+        if read_json(p["waiter"]).get("pid") != me:
+            print("REPLACED: a newer waiter of this seat runs. Do not run this one again.", flush=True)
+            return 4
+        new, begin = unread(p)
+        if addressed(new):
+            show(p, new, begin)
+            return 0
+        now = time.time()
+        if now - max(start, float(read_text(p["alive"]) or 0)) > DOWN_S:
+            print(f"WATCHER DOWN: no good poll for {DOWN_S} s. Last error: "
+                  f"{read_text(p['error']) or read_text(p['log'])[-300:] or 'none'}", flush=True)
+            return 2
+        if now - start > max_wait:
+            print("IDLE: no new message. Run the waiter again.", flush=True)
+            return 3
+        time.sleep(WAIT_S)
+
+
+def stop(state):
+    p = paths(state)
+    pid = read_text(p["lock"])
+    lock = take_lock(p["lock"])
+    if lock is None and pid.isdigit():
+        os.kill(int(pid), signal.SIGTERM)
+    for k in ("waiter", "queued"):
+        try:
+            os.remove(p[k])
+        except FileNotFoundError:
+            pass
+    print("STOPPED" if lock is None else "NO LISTENER ran", flush=True)
+    return 0
+
+
+def guard(payload, directory=None, cli=None):
+    """The reason to go on with the turn, or "" where this session has nothing to do."""
+    if payload.get("stop_hook_active"):
+        return ""  # said once in this turn
+    sid = payload.get("session_id") or payload.get("sessionID") or ""
+    cli = cli_pid() if cli is None else cli
+    for f in sorted(glob.glob(os.path.join(glob.escape(directory or os.path.dirname(default_state("x"))), "*.waiter"))):
+        w = read_json(f)
+        mine = w.get("session") == sid if w.get("session") and sid else bool(cli) and w.get("cli") == cli
+        if not mine or not w.get("command"):
+            continue
+        if w.get("codex"):
+            if addressed(unread(paths(f[:-len(".waiter")] + ".state"))[0]):
+                return "Fleet watcher: messages for your seat wait in the inbox. Run this command, it prints them: " + w["command"]
+        elif not waits(w["pid"]):
+            return ("Fleet watcher: no waiter runs for your seat, so no message can wake this session. Run this command as a "
+                    "background task, then end the turn: " + w["command"])
+    return ""
+
+
+async def listen(a, state):
     from dotenv import dotenv_values
     from telethon import TelegramClient
     from telethon.sessions import StringSession
@@ -204,12 +416,49 @@ async def main():
     ss = next((v for k, v in env.items() if k.startswith("TELEGRAM_SESSION_STRING") and v), None)
     if not (ss and env.get("TELEGRAM_API_ID") and env.get("TELEGRAM_API_HASH")):
         sys.exit("tg_watch: env file lacks a TELEGRAM_SESSION_STRING*, TELEGRAM_API_ID or TELEGRAM_API_HASH value")
-    state = a.state or default_state(a.seat)
+
+    async def connect():
+        c = TelegramClient(StringSession(ss), int(env["TELEGRAM_API_ID"]), env["TELEGRAM_API_HASH"], flood_sleep_threshold=30)
+        await c.connect()
+        if not await c.is_user_authorized():
+            await c.disconnect()
+            raise RuntimeError("the Telegram session is not authorized: make a new session string")
+        return c
+
     offsets = load_state(state, {int(c): int(o) for c, o in (x.rsplit(":", 1) for x in a.chats)})
-    async with TelegramClient(StringSession(ss), int(env["TELEGRAM_API_ID"]),
-                              env["TELEGRAM_API_HASH"], flood_sleep_threshold=120) as c:
-        return await watch(c, a, offsets, state)
+    await follow(connect, a, offsets, state)
+
+
+def main():
+    argv = sys.argv[1:]
+    if argv == ["--guard"]:
+        try:
+            reason = guard(json.load(sys.stdin))
+        except Exception as e:  # a broken guard must never hold a session
+            print(f"tg_watch: guard failed: {e}", file=sys.stderr)
+            return 1
+        if reason:
+            print(reason, file=sys.stderr)
+        return 2 if reason else 0
+    a = parse_args(argv)
+    state = os.path.abspath(a.state or default_state(a.seat))
+    if a.stop:
+        return stop(state)
+    if a.wake:
+        print("tg_watch: --wake is ignored; the end of the waiter wakes the session", file=sys.stderr, flush=True)
+    if not a.follow:
+        command = shlex.join([sys.executable, "-I", os.path.abspath(__file__), *argv])
+        return wait(state, a.max_wait, lambda: start_listener(argv, paths(state)["log"]), command)
+    lock = take_lock(paths(state)["lock"])
+    if lock is None:
+        print("tg_watch: a listener of this seat runs already", file=sys.stderr, flush=True)
+        return 0
+    lock.truncate(0)
+    lock.write(str(os.getpid()))
+    lock.flush()
+    asyncio.run(listen(a, state))
+    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(asyncio.run(main()))
+    sys.exit(main())

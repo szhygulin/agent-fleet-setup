@@ -65,6 +65,17 @@
     }
   ],
   "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -f \"$HOME/.claude-config/agents/hooks/watch-guard.sh\" ] || exit 0; bash \"$HOME/.claude-config/agents/hooks/watch-guard.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "hooks": [

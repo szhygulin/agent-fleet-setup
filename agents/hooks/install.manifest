@@ -44,6 +44,7 @@ kimi   append agents/hooks/kimi-hooks.toml   .kimi-code/config.toml
 kimi   hook   agents/hooks/kimi.sh           .kimi-code/config.toml
 kimi   append agents/hooks/kimi-roles-hooks.toml .kimi-code/config.toml
 kimi   roles  agents/hooks/kimi-roles.sh     .kimi-code/config.toml
+kimi   append agents/hooks/kimi-watch-hooks.toml .kimi-code/config.toml
 kimi   none   AgentSwarm: the hook does not guard it, and it can wait for up to 2 h.
 kimi   none   WaitFor: the hook does not guard it.
 kimi   none   compaction: PostCompact output does not reach the model. The role files come back at the next user prompt (UserPromptSubmit), not in the turn that compacted. A transparent reload runs no SessionStart.
@@ -55,3 +56,4 @@ kilo   link   agents/hooks/kilo-plugin.js    .config/kilo/plugin/seat-guard.js
 kilo   hook   agents/hooks/kilo.sh           .config/kilo/plugin/seat-guard.js
 kilo   link   agents/hooks/kilo-roles-plugin.js .config/kilo/plugin/role-files.js
 kilo   roles  agents/hooks/kilo-roles.sh     .config/kilo/plugin/role-files.js
+kilo   none   watch guard: Kilo has no hook that can continue a turn at its end. The seat reads the text of watch-guard.sh in its next model request.

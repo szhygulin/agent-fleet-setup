@@ -16,5 +16,9 @@ command -v jq >/dev/null 2>&1 || exit 0
 IN=$(cat) || exit 0
 sid=$(printf '%s' "$IN" | jq -r '.sessionID // ""' 2>/dev/null) || exit 0
 dir=$(printf '%s' "$IN" | jq -r '.directory // ""' 2>/dev/null) || exit 0
-bash "$(dirname "${BASH_SOURCE[0]}")/role-files.sh" "$sid" "$dir"
+H=$(dirname "${BASH_SOURCE[0]}")
+OUT=$(bash "$H/role-files.sh" "$sid" "$dir") || exit 0
+[ -n "$OUT" ] || exit 0
+printf '%s\n' "$OUT"
+printf '%s' "$IN" | bash "$H/watch-guard.sh" 2>&1  # the seat has no waiter, or messages wait
 exit 0
