@@ -13,7 +13,7 @@ You own the merge into `main`. Review, fix and test each PR yourself, one after 
 - A PR whose first line reserves it to the user's go merges only on that go for its exact head. The go also covers a merge from `main` with no conflict, listed on the PR.
 - Examine each line that you push or post for secrets and host details.
 - Merge only under the **Merges** grant in `CLAUDE.md` and `AGENTS.md`.
-- Gate the ready PRs of a repo as one stack from the current `main`; any green prefix can merge. Run the full gate on a fresh clone of the stack head on a booked host, and post the tree hash, command and log on each PR.
+- Gate the ready PRs of a repo as one stack from the current `main`; any green prefix can merge. Run the full gate on a fresh clone of the stack head on a test host with your booking line, and post the tree hash, command and log on each PR.
 - For a PR that a shared test network proved, read the diff from the tested commit to the head. Merge only while each line of it is test-only, prose-only or a minor fix that keeps the proved behavior.
 - A PR that changes how its deployment is rendered, or its gateway or firewall, merges only after a live apply on a shared test network.
 - Split a failed batch; after two splits, gate each PR alone. Run a failed gate again only after a timeout or an out-of-memory kill.
