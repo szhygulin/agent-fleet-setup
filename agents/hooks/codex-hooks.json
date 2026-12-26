@@ -1,5 +1,5 @@
 {
-  "description": "Seat guard: the main loop of a standing seat can answer at all times. Role files: a seat gets its role files and handoff file back at start, resume and compaction.",
+  "description": "Seat guard: the main loop of a standing seat can answer at all times. Role files: a seat gets its role files and handoff file back at start, resume and compaction. Watch guard: a seat runs its Telegram watcher again.",
   "hooks": {
     "PreToolUse": [
       {
@@ -22,6 +22,17 @@
             "command": "bash \"$HOME/.agent-config/agents/hooks/codex-roles.sh\"",
             "timeout": 10,
             "additionalContextLimit": 30000
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.agent-config/agents/hooks/watch-guard.sh\"",
+            "timeout": 10
           }
         ]
       }

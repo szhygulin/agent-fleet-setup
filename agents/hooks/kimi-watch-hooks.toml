@@ -1,0 +1,6 @@
+
+# watch-guard: install.sh adds this block (agents/hooks/install.manifest).
+[[hooks]]
+event = "Stop"
+command = 'bash "$HOME/.agent-config/agents/hooks/watch-guard.sh"'
+timeout = 10

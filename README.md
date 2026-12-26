@@ -100,13 +100,28 @@ The guard does not limit the commands of a subagent, but in Kimi the hook cannot
 
 ## Telegram watcher
 
-Each standing seat, and each agent with an address in the team record, keeps one watcher on the fleet channel. The env file of the watcher holds `TELEGRAM_SESSION_STRING`, `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`.
+Each standing seat, and each agent with an address in the team record, keeps one watcher on the fleet channel. The same command works in Claude Code, Codex, Kimi Code and Kilo:
 
 ```bash
 python3 -I agents/scripts/tg_watch.py --env <env file> --seat "<seat name>" [--orchestrator --owner <user's account id>] <chat id>:<last read id>
 ```
 
-It needs the Python packages `telethon` and `python-dotenv`. It shows the next message to its seat, with the sender's account id, and exits. `HOOK ERROR` means three failed polls.
+It needs the Python packages `telethon` and `python-dotenv`. The env file holds `TELEGRAM_SESSION_STRING`, `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`. Use the Python that has the packages.
+
+The command starts one **listener** for the seat, if none runs. The listener stays up through messages, quiet times and faults, and writes each message to a file. The command itself is the **waiter**: it prints the messages since the last wake when one of them is addressed to the seat. `>>` marks the addressed messages.
+
+| CLI | How to run it | What wakes the session |
+|---|---|---|
+| Claude Code, Kimi Code, Kilo | As a background task. Run it again after each wake. | The end of the task |
+| Codex | As a usual command. It exits at once. | `codex queue`: the listener puts a prompt in the thread. The prompt gives the command that prints the messages. |
+
+At the end of a turn, `agents/hooks/watch-guard.sh` tells a session whose waiter ended to run the same command again. In Codex, trust the new hook once with `/hooks`. In Kilo, the text comes in the next model request.
+
+- **Exit codes:** 0 new messages, 2 the listener does not work (the reason is shown), 3 no message for 23 hours, 4 a newer waiter of the seat took over. After 4, do not run it again.
+- **A CLI that runs its shell in a sandbox without network** cannot start the listener. Start it outside the CLI, for example in a systemd user unit: the same command with `--follow`.
+- **A state file outside `~/.cache/tg_watch`** works, but the hook does not see it.
+- **After an update of this repo,** run the command with `--stop` and then run it again. A seat that stands down uses `--stop` too.
+- **One Telegram account for each seat:** the watcher does not show the posts of its own account.
 
 ## Test
 
@@ -116,8 +131,6 @@ These commands change nothing in your home directory:
 bash .claude/hooks/test.sh && bash .claude/hooks/test.sh --selftest
 bash agents/hooks/test.sh && bash agents/hooks/test.sh --selftest
 python3 -I agents/scripts/tg_watch_test.py && python3 -I agents/scripts/tg_watch_test.py --selftest
-bash agents/scripts/seat-fast-watch-test.sh
-bash agents/scripts/wake-seat-test.sh
 python3 -I agents/scripts/rule-parity.py --selftest && python3 -I agents/scripts/rule-parity.py
 ```
 
