@@ -85,6 +85,7 @@ The seat guard keeps the main loop of a session responsive. `agents/hooks/seat-g
 - stops a subagent launch that does not run in the background;
 - stops a wait for an agent that is longer than 30 s.
 
+A subagent is free. Kimi identifies it by its `agent_id`. The guard gets the role from the role map that `session-title.sh` writes, or from `AGENT_ROLE` when `AGENT_ROLE_PID` is the CLI that runs the hook. A task CLI that a seat starts from its shell is not a seat. If a CLI cannot do a part of the rule, `./install.sh --check` shows `UNENFORCED <cli>: <reason>`.
 The guard does not limit the commands of a subagent, but in Kimi the hook cannot tell a subagent from its seat. The guard gets the role from the role map that `session-title.sh` writes, or from `AGENT_ROLE` when `AGENT_ROLE_PID` is the CLI that runs the hook. A task CLI that a seat starts from its shell is not a seat. If a CLI cannot do a part of the rule, `./install.sh --check` shows `UNENFORCED <cli>: <reason>`.
 
 ## Other hooks
