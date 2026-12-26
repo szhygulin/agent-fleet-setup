@@ -7,7 +7,7 @@ This repo holds the rules, role files, hooks and skills for a fleet of coding ag
 - **Orchestrator** (code `ORCH`): there is one, on the user's host. It gets the user's goal, owns the task list, the team record and this setup, does a task itself or gives it whole to one agent, and relays each go.
 - **Isolated launcher** (code `ISO`): a Codex seat that starts one fresh agent for each brief of the orchestrator, so that a security stop of one task does not stop a different task. It is not an orchestrator.
 - **Reviewer** (code `REVIEWER`): it reviews each ready pull request, fixes the findings and merges the pull request.
-- **Task agent**: each other agent, on each host and of each model. It does one task itself from start to end and opens one pull request. It starts a different agent only for a review with a fresh context, or when the task clearly splits into smaller, fully independent parts.
+- **Task agent**: each other agent, on each host and of each model. It does one task itself from start to end and opens one pull request. It uses no subagent, unless the task is impossible without one. The only standing exception is one review in a fresh context of a change that it wrote, before its merge.
 
 `CLAUDE.md` and `AGENTS.md` hold the global rules. `agents/README.md` holds the rules for all roles. Each role has one file in `agents/`.
 
@@ -86,6 +86,7 @@ The seat guard keeps the main loop of a session responsive. `agents/hooks/seat-g
 - stops a wait for an agent that is longer than 30 s.
 
 A subagent is free. Kimi identifies it by its `agent_id`. The guard gets the role from the role map that `session-title.sh` writes, or from `AGENT_ROLE` when `AGENT_ROLE_PID` is the CLI that runs the hook. A task CLI that a seat starts from its shell is not a seat. If a CLI cannot do a part of the rule, `./install.sh --check` shows `UNENFORCED <cli>: <reason>`.
+The guard does not limit the commands of a subagent, but in Kimi the hook cannot tell a subagent from its seat. The guard gets the role from the role map that `session-title.sh` writes, or from `AGENT_ROLE` when `AGENT_ROLE_PID` is the CLI that runs the hook. A task CLI that a seat starts from its shell is not a seat. If a CLI cannot do a part of the rule, `./install.sh --check` shows `UNENFORCED <cli>: <reason>`.
 
 ## Other hooks
 
