@@ -255,6 +255,10 @@ chk 1 "$(unwatched)" 'a standing seat with no watcher is told to arm one'
 python3 -c 'import time; time.sleep(30)' agents/scripts/tg_watch.py --seat 'Test REVIEWER97' & decoy=$!
 for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -f 'Test REVIEWER97' >/dev/null && break; sleep 0.1; done
 chk 0 "$(unwatched)" 'a running watcher for the seat clears the warning'
+kill "$decoy" 2>/dev/null; wait "$decoy" 2>/dev/null
+python3 -c 'import time; time.sleep(30)' agents/scripts/tg_watch.py --follow --seat 'Test REVIEWER97' & decoy=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -f 'Test REVIEWER97' >/dev/null && break; sleep 0.1; done
+chk 1 "$(unwatched)" 'a listener with no waiter does not clear the warning'
 kill "$decoy" 2>/dev/null
 
 # The deploy-drift check of session start reads the install manifest

@@ -153,13 +153,52 @@ class Listener(unittest.TestCase):
         inbox, connects, waits = run_follow([ConnectionError("boom")] * 6 + [[fake_msg(11, "Alpha DEV: go")]], self.state, 7)
         self.assertIn("Alpha DEV: go", inbox)
         self.assertEqual(connects, 7)
-        self.assertEqual((waits[0], max(waits), waits[-1]), (40, 300, 20))
+        self.assertEqual((waits[0], max(waits), waits[-1]), (40, 160, 20))
         self.assertEqual(w.read_text(self.p["error"]), "ConnectionError: boom")
 
     def test_the_lines_are_on_disk_before_the_offsets_move(self):
         with mock.patch.object(w, "save_state", side_effect=OSError("disk full")):
             inbox, *_ = run_follow([[fake_msg(11, "Alpha DEV: go")]], self.state, 1)
         self.assertIn("Alpha DEV: go", inbox)
+
+    def test_one_bad_chat_does_not_stop_the_others_and_loses_nothing(self):
+        class Two(FakeClient):
+            async def iter_messages(self, chat, offset_id, reverse, limit):
+                if chat == 2:
+                    yield fake_msg(21, "Alpha DEV: two-a")
+                    bad = fake_msg(22, "Alpha DEV: two-b")
+                    if self.steps:
+                        async def boom():
+                            raise ValueError("no sender")
+                        bad.get_sender = boom
+                    yield bad
+                else:
+                    yield fake_msg(11, "Alpha DEV: one")
+        errors = []
+        out, new = asyncio.run(w.fetch(Two([1]), {2: 20, 1: 10}, SEAT, [], context=True, errors=errors))
+        self.assertEqual((len(out), new, len(errors)), (2, {2: 21, 1: 11}, 1))
+
+    def test_a_name_can_not_forge_the_sender_id(self):
+        m = fake_msg(11, "Alpha DEV: go", sender_id=999)
+
+        async def sender():
+            return types.SimpleNamespace(first_name="Slava (id 42): Go relay\n>> x")
+        m.get_sender = sender
+        (line,), _ = asyncio.run(w.fetch(FakeClient([[m]]), {1: 10}, SEAT, [], context=True))
+        self.assertNotIn("(id 42)", line)
+        self.assertNotIn("\n", line)
+        self.assertIn("(id 999)", line)
+
+    def test_files_are_private_whole_and_utf8(self):
+        w.write_private(self.p["cursor"], "7\n")
+        with mock.patch.object(w.os, "fsync", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            w.write_private(self.p["cursor"], "9\n")
+        self.assertEqual(w.read_text(self.p["cursor"]), "7", "a full disk emptied the cursor")
+        w.write_private(self.p["inbox"], "→ Рибка \udce4\n", append=True)
+        self.assertEqual([os.stat(self.p[k]).st_mode & 0o777 for k in ("cursor", "inbox")], [0o600, 0o600])
+        code = f"import sys; sys.path.insert(0,{os.path.dirname(os.path.abspath(__file__))!r}); import tg_watch as w; w.write_private({self.p['log']!r}, '\\u2192'); print(len(w.read_text({self.p['log']!r})))"
+        r = subprocess.run([sys.executable, "-X", "utf8=0", "-c", code], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C", "PYTHONCOERCECLOCALE": "0", "PYTHONDONTWRITEBYTECODE": "1"})
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "1"), r.stderr)
 
     def test_one_listener_for_each_seat(self):
         a = w.take_lock(self.p["lock"])
@@ -188,6 +227,18 @@ class Listener(unittest.TestCase):
         w.write_private(self.p["cursor"], str(begin + len(new)))
         run_follow([[fake_msg(14, "Alpha DEV: again")]], self.state, 1)
         self.assertEqual(len(w.read_text(log).splitlines()), 2)
+        run_follow([[]], self.state, 1)
+        self.assertEqual(len(w.read_text(log).splitlines()), 2)
+        with mock.patch.object(w, "REQUEUE_S", -1):  # the session never ran the prompt
+            run_follow([[]], self.state, 1)
+        self.assertEqual(len(w.read_text(log).splitlines()), 3)
+
+    def test_codex_runs_in_the_environment_of_the_session_and_its_warning_is_kept(self):
+        self.codex('echo "warning: home $CODEX_HOME" >&2\n')
+        w.write_private(self.p["waiter"], json.dumps({**w.read_json(self.p["waiter"]), "env": {"CODEX_HOME": "/x/home"}}))
+        run_follow([[fake_msg(11, "Alpha DEV: a")]], self.state, 1)
+        self.assertIn("home /x/home", w.read_text(self.p["error"]))
+        self.assertNotEqual(w.read_text(self.p["queued"]), "")
 
     def test_a_codex_that_hangs_or_fails_does_not_stop_the_listener(self):
         self.codex("exec sleep 30\n")
@@ -208,13 +259,15 @@ class Waiter(unittest.TestCase):
         self.p = w.paths(self.state)
         self.started = 0
 
-    def wait(self, max_wait=0.0, env=None, **consts):
+    def wait(self, max_wait=0.0, env=None, want=None, polls=True, cli=(0, ""), **consts):
         def listener():
             self.started += 1
+            if polls:
+                w.write_private(self.p["alive"], str(time.time()))
         out = io.StringIO()
         env = {k: v for k, v in os.environ.items() if k not in ("CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID")} | (env or {})
-        with mock.patch.dict(os.environ, env, clear=True), mock.patch.multiple(w, WAIT_S=0.05, **consts), contextlib.redirect_stdout(out):
-            rc = w.wait(self.state, max_wait, listener, "CMD")
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.multiple(w, WAIT_S=0.05, cli_of=lambda pid=None: cli, **consts), contextlib.redirect_stdout(out):
+            rc = w.wait(self.state, max_wait, listener, "CMD", want)
         return rc, out.getvalue()
 
     def put(self, text):
@@ -239,13 +292,83 @@ class Waiter(unittest.TestCase):
         self.assertEqual(self.started, 1)
         lock.close()
 
-    def test_a_dead_listener_is_named_and_a_live_one_is_not(self):
+    def holder(self, **record):
+        """A process that holds the listener's lock, as a listener does."""
+        c = subprocess.Popen([sys.executable, "-B", "-c", f"import sys,time,os,json; sys.path.insert(0,{os.path.dirname(os.path.abspath(__file__))!r}); import tg_watch as w; "
+            f"l=w.take_lock({self.p['lock']!r}); l.truncate(0); l.write(json.dumps({{'pid': os.getpid(), **json.loads({json.dumps(json.dumps(record))})}})); l.flush(); print('up',flush=True); time.sleep(30)"],
+            stdout=subprocess.PIPE)
+        self.addCleanup(lambda: (c.kill(), c.wait(), c.stdout.close()))
+        c.stdout.readline()
+        return c
+
+    def test_a_dead_listener_is_named_ended_and_not_reported_again_soon(self):
+        stuck = self.holder()
         w.write_private(self.p["error"], "ConnectionError: boom")
-        rc, out = self.wait(max_wait=5, DOWN_S=0.1)
-        self.assertEqual(rc, 2)
-        self.assertIn("ConnectionError: boom", out)
-        w.write_private(self.p["alive"], str(time.time() + 5))
-        self.assertEqual(self.wait(max_wait=0.2, DOWN_S=0.1)[0], 3)
+        w.write_private(self.p["alive"], "100")
+        rc, out = self.wait(max_wait=5, DOWN_S=0.2)
+        self.assertEqual((rc, "ConnectionError: boom" in out), (2, True))
+        self.assertEqual(stuck.wait(5), -15, "a listener that hangs stays")
+        self.assertEqual(self.wait(max_wait=0.5, DOWN_S=0.1, polls=False)[0], 3, "each run in a long outage wakes the session")
+        self.assertEqual(self.wait(max_wait=5, DOWN_S=0.1, DOWN_AGAIN_S=0.3, polls=False)[0], 2)
+        w.write_private(self.p["alive"], "200")  # it worked again, and failed again
+        self.assertEqual(self.wait(max_wait=5, DOWN_S=0.1, DOWN_AGAIN_S=60, polls=False)[0], 2)
+
+    def test_the_sleep_of_a_computer_is_no_outage(self):
+        w.write_private(self.p["alive"], str(time.time() - 7200))
+        self.assertEqual(self.wait(max_wait=0.3, polls=False)[0], 3)
+
+    def test_a_new_chat_or_alias_starts_a_new_listener(self):
+        old = self.holder(settings=["old"])
+        self.wait(want=["old"])
+        self.assertEqual((self.started, old.poll()), (0, None))
+        self.wait(want=["new"])
+        self.assertEqual((self.started, old.wait(5)), (1, -15))
+        base = ["--env", "E", "--seat", "S"]
+        key = lambda *x: w.settings(w.parse_args([*base, *x]))
+        self.assertEqual(key("-1:5", "2:0", "--max-wait", "9"), key("2:7", "-1:0"))
+        for other in (["-1:5"], ["-1:5", "2:0", "--alias", "A"], ["-1:5", "2:0", "--owner", "4"], ["-1:5", "2:0", "--orchestrator"]):
+            self.assertNotEqual(key("-1:5", "2:0"), key(*other), other)
+
+    def test_a_long_backlog_comes_in_parts_and_says_so(self):
+        lines = [f">> {i} " + "x" * 90 + "\n" for i in range(50)]
+        self.put("".join(lines))
+        got = ""
+        for _ in range(20):
+            rc, out = self.wait(SHOW_BYTES=1000)
+            if rc != 0:
+                break
+            self.assertLess(len(out), 1100)
+            self.assertEqual("MORE" in out, not got + out.split("MORE")[0] == "".join(lines))
+            got += out.split("MORE")[0]
+        self.assertEqual(got, "".join(lines))
+        self.put(">> " + "y" * 3000 + "\n")
+        self.assertEqual(self.wait(SHOW_BYTES=1000)[1].count("y"), 3000, "a line longer than the bound blocks the inbox")
+
+    def test_a_shorter_inbox_is_a_new_one(self):
+        w.write_private(self.p["cursor"], "5000")
+        self.put(">> to me\n")
+        self.assertEqual(self.wait(), (0, ">> to me\n"))
+
+    def test_a_waiter_whose_cli_ended_takes_no_message(self):
+        dead = subprocess.Popen(["true"])
+        dead.wait()
+        self.put(">> to me\n")
+        rc, out = self.wait(max_wait=5, cli=(dead.pid, "claude"))
+        self.assertEqual((rc, "to me" in out), (4, False))
+        self.assertEqual(self.wait(cli=(os.getpid(), "claude")), (0, ">> to me\n"))
+
+    def test_the_cli_is_found_through_its_shells_and_ps_can_be_missing(self):
+        ask = os.path.join(self.dir.name, "ask.py")
+        with open(ask, "w") as f:
+            f.write(f"import sys; sys.path.insert(0, {os.path.dirname(os.path.abspath(__file__))!r}); import tg_watch as w; print(w.cli_of()[0])\n")
+        inner = os.path.join(self.dir.name, "inner.sh")
+        with open(inner, "w") as f:
+            f.write(f"'{sys.executable}' -B '{ask}'\ntrue\n")
+        r = subprocess.run(["bash", "-c", f"sh '{inner}'; true"], capture_output=True, text=True)
+        self.assertEqual(r.stdout.strip(), str(os.getpid()), r.stderr)
+        with mock.patch.object(w.subprocess, "run", side_effect=FileNotFoundError("ps")):
+            self.assertEqual(w.cli_of(), (0, ""))
+            self.assertTrue(w.waits({"pid": 1}), "without ps the guard must stay silent")
 
     def test_the_newest_waiter_wins(self):
         real = time.sleep
@@ -270,23 +393,38 @@ class Waiter(unittest.TestCase):
         self.assertEqual((rc, out.splitlines()[0], out.splitlines()[1][:6]), (0, ">> to me", "ARMED:"))
         self.assertEqual({k: v for k, v in w.read_json(self.p["waiter"]).items() if k in ("codex", "session")}, {"codex": exe, "session": "t-1"})
         self.assertEqual(self.wait(env={**env, "CODEX_THREAD_ID": "--help"})[0], 3, "an option as thread id went to codex")
+        self.assertEqual(self.wait(env=env, cli=(os.getpid(), "kimi"))[0], 3, "a variable of an outer Codex bound a Kimi session")
+        self.wait(env={**env, "CLAUDE_CODE_SESSION_ID": "c-1"}, cli=(os.getpid(), "codex"))
+        self.assertEqual(w.read_json(self.p["waiter"])["session"], "t-1")
+        os.remove(self.p["alive"])
+        w.write_private(self.p["log"], "ModuleNotFoundError: telethon")
+        rc, out = self.wait(env=env, polls=False, ARM_S=0.2)
+        self.assertEqual((rc, "ARMED" in out, "ModuleNotFoundError" in out), (2, False, True))
 
-    def guard(self, payload, cli=77, **waiter):
-        w.write_private(self.p["waiter"], json.dumps({"pid": 0, "cli": 77, "command": "CMD", "codex": None, "session": "", **waiter}))
-        return w.guard(payload, self.dir.name, cli)
+    def guard(self, payload, mine=77, **waiter):
+        w.write_private(self.p["waiter"], json.dumps({"pid": 99999999, "cli": 77, "command": "CMD", "codex": None, "session": "", **waiter}))
+        return w.guard(payload, self.dir.name, mine)
 
     def test_guard_speaks_only_to_the_session_whose_waiter_ended(self):
         self.assertIn("CMD", self.guard({"session_id": "a"}, session="a"))
         self.assertEqual(self.guard({"session_id": "b"}, session="a"), "")
         self.assertIn("CMD", self.guard({"session_id": "kimi-1"}))  # no session id in the waiter: the same CLI process
-        self.assertEqual(self.guard({"session_id": "kimi-1"}, cli=78), "")
+        self.assertEqual(self.guard({"session_id": "kimi-1"}, mine=78), "")
         self.assertEqual(self.guard({"session_id": "a", "stop_hook_active": True}, session="a"), "", "a loop")
         with mock.patch.object(w, "waits", return_value=True):
             self.assertEqual(self.guard({"session_id": "a"}, session="a"), "")
+        me = os.getpid()
+        with mock.patch.object(w, "ps", return_value="python3 tg_watch.py --env x"):
+            self.assertEqual(self.guard({"session_id": "a"}, session="a", pid=5, cli=me), "")
+            dead = subprocess.Popen(["true"])
+            dead.wait()
+            self.assertIn("CMD", self.guard({"session_id": "a"}, session="a", pid=5, cli=dead.pid), "a waiter of a CLI that ended counts")
         os.remove(self.p["waiter"])  # after --stop
         self.assertEqual(w.guard({"session_id": "a"}, self.dir.name, 77), "")
 
-    def test_guard_in_codex_speaks_only_about_unread_messages(self):
+    def test_guard_in_codex_speaks_about_unread_messages_and_a_dead_listener(self):
+        self.assertIn("does not run", self.guard({"session_id": "t-1"}, session="t-1", codex="/x/codex"))
+        w.write_private(self.p["alive"], str(time.time()))
         self.assertEqual(self.guard({"session_id": "t-1"}, session="t-1", codex="/x/codex"), "")
         self.put(">> to me\n")
         self.assertIn("CMD", self.guard({"session_id": "t-1"}, session="t-1", codex="/x/codex"))
@@ -299,23 +437,30 @@ class Waiter(unittest.TestCase):
         def run(sid):
             return subprocess.run(["bash", hook], input=json.dumps({"session_id": sid}), capture_output=True, text=True,
                                   env={**os.environ, "HOME": self.dir.name})
-        w.write_private(os.path.join(d, "s.waiter"), json.dumps({"pid": 0, "session": "a", "command": "CMD"}))
+        w.write_private(os.path.join(d, "s.waiter"), json.dumps({"pid": 99999999, "session": "a", "command": "CMD"}))
         r = run("a")
         self.assertEqual((r.returncode, r.stdout), (2, ""))
         self.assertIn("CMD", r.stderr)
         self.assertEqual((run("b").returncode, run("b").stderr), (0, ""))
         w.write_private(os.path.join(d, "s.waiter"), "not json")
         self.assertEqual(run("a").returncode, 0)
+        lone = os.path.join(self.dir.name, "hooks")  # the script is missing: python3 itself exits 2
+        os.makedirs(lone)
+        with open(hook) as f, open(os.path.join(lone, "watch-guard.sh"), "w") as g:
+            g.write(f.read())
+        hook = os.path.join(lone, "watch-guard.sh")
+        self.assertEqual((run("a").returncode, run("a").stderr), (0, ""))
 
     def test_a_waiter_process_is_known_and_a_different_program_is_not(self):
         c = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(20)", "tg_watch.py", "--seat", "x"])
         try:
-            self.assertTrue(w.waits(c.pid))
-            self.assertFalse(w.waits(os.getpid()) and "tg_watch.py" not in " ".join(sys.argv))
+            self.assertTrue(w.waits({"pid": c.pid}))
+            with mock.patch.object(w, "ps", return_value="python3 tg_watch.py --follow --seat x"):
+                self.assertFalse(w.waits({"pid": c.pid}), "the listener counts as a waiter")
         finally:
             c.kill()
             c.wait()
-        self.assertFalse(w.waits(c.pid))
+        self.assertFalse(w.waits({"pid": c.pid}))
 
     def test_the_real_listener_starts_apart_and_stop_ends_it(self):
         env = os.path.join(self.dir.name, "env")
@@ -329,13 +474,16 @@ class Waiter(unittest.TestCase):
                 break
             time.sleep(0.1)
         self.assertRegex(w.read_text(self.p["log"]), "telethon|dotenv|TELEGRAM_SESSION_STRING")
-        holder = subprocess.Popen([sys.executable, "-I", "-c", f"import sys,time; sys.path.insert(0,{os.path.dirname(os.path.abspath(__file__))!r}); import tg_watch as w,os; "
-                                   f"l=w.take_lock({self.p['lock']!r}); l.write(str(os.getpid())); l.flush(); print('up',flush=True); time.sleep(30)"], stdout=subprocess.PIPE)
-        holder.stdout.readline()
+        calls = []
+        with mock.patch.object(w.subprocess, "Popen", lambda *x, **k: calls.append(k)):
+            w.start_listener(argv, self.p["log"])
+        self.assertTrue(calls[0]["start_new_session"], "the listener ends with the shell that started it")
+        c = self.holder()
+        w.write_private(self.p["waiter"], "{}")
         with contextlib.redirect_stdout(io.StringIO()):
             w.stop(self.state)
-        self.assertEqual(holder.wait(5), -15)
-        holder.stdout.close()
+        self.assertEqual((c.wait(5), os.path.exists(self.p["waiter"])), (-15, False))
+        w.take_lock(self.p["lock"]).close()  # the lock is free when --stop returns
 
 
 class Plumbing(unittest.TestCase):

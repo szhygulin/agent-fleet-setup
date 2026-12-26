@@ -117,10 +117,11 @@ The command starts one **listener** for the seat, if none runs. The listener sta
 
 At the end of a turn, `agents/hooks/watch-guard.sh` tells a session whose waiter ended to run the same command again. In Codex, trust the new hook once with `/hooks`. In Kilo, the text comes in the next model request.
 
-- **Exit codes:** 0 new messages, 2 the listener had no good poll for 5 minutes, 3 no message for 23 hours, 4 a newer waiter of the seat took over. After 4, do not run it again.
+- **Exit codes:** 0 new messages, 2 the listener does not work (the reason is shown), 3 no message for 23 hours, 4 a newer waiter of the seat took over. After 4, do not run it again.
 - **A CLI that runs its shell in a sandbox without network** cannot start the listener. Start it outside the CLI, for example in a systemd user unit: the same command with `--follow`.
 - **A state file outside `~/.cache/tg_watch`** works, but the hook does not see it.
 - **After an update of this repo,** run the command with `--stop` and then run it again. A seat that stands down uses `--stop` too.
+- **One Telegram account for each seat:** the watcher does not show the posts of its own account.
 
 ## Test
 

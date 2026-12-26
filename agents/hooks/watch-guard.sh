@@ -9,6 +9,6 @@
 set -u
 command -v python3 >/dev/null 2>&1 || exit 0
 err=$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/../scripts/tg_watch.py" --guard 2>&1 >/dev/null)
-[ $? = 2 ] && [ -n "$err" ] || exit 0
+[ $? = 10 ] && [ -n "$err" ] || exit 0   # 10 is only the answer of the guard
 printf '%s\n' "$err" >&2
 exit 2

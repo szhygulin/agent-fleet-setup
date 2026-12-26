@@ -111,8 +111,13 @@ if [ "$SKIP_NET" != 1 ] && [ ! -t 0 ] && command -v jq >/dev/null 2>&1; then
         for code in $(printf '%s' "$role" | tr 'a-z+' 'A-Z '); do   # deliberate word-split
           case "$code" in ORCH|ORCH[0-9]*|REVIEWER|REVIEWER[0-9]*) ;; *) continue ;; esac
           # In a UTF-8 locale, macOS pgrep fails on a process with arguments that are not UTF-8.
-          LC_ALL=C pgrep -u "$(id -u)" -i -f -- "agents/scripts/tg_watch\.py .*--seat[= ][\"']?([^ \"'-][^ ]* ){0,3}$code[\"']?( |\$)" >/dev/null 2>&1
-          case $? in
+          pids=$(LC_ALL=C pgrep -u "$(id -u)" -i -f -- "agents/scripts/tg_watch\.py .*--seat[= ][\"']?([^ \"'-][^ ]* ){0,3}$code[\"']?( |\$)" 2>/dev/null); rc=$?
+          # The listener (--follow) stays up when the waiter ended. It wakes no session, so it does not count.
+          if [ "$rc" = 0 ]; then
+            rc=1
+            for w in $pids; do case "$(LC_ALL=C ps -o command= -p "$w" 2>/dev/null)" in ''|*" --follow"*) ;; *) rc=0 ;; esac; done
+          fi
+          case $rc in
             0) ;;
             1) warn "this session holds the standing seat $code, but no fleet watcher runs for it on this host (no tg_watch.py --seat ...$code process) — arm $CFG/agents/scripts/tg_watch.py on the fleet channel the team setup record names before other work (README, Telegram watcher)" ;;
             *) warn "fleet-watcher check UNKNOWN for standing seat $code — pgrep failed" ;;
